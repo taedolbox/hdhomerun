@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import os
 import re
+import threading
+import time
 from datetime import datetime
 from urllib.parse import urlencode, urlsplit
 from xml.etree.ElementTree import ParseError
@@ -35,6 +37,44 @@ from .epg import (EPGCache, current_programmes, exact_matches as match_epg, filt
 _CONSUMER_RE = re.compile(r'^[A-Za-z0-9_-]{1,64}$')
 _PRESET_SCAN_RUNNER = PresetScanRunner()
 _SHYNI_EPG_ENDPOINT = 'epg_shyni.xml'
+_EPG_REFRESH_LOCK = threading.Lock()
+_EPG_REFRESH_THREAD = None
+_EPG_REFRESH_ATTEMPT = 0.0
+EPG_REFRESH_MAX_AGE = 600
+EPG_REFRESH_RETRY = 600
+
+
+def _refresh_epg_if_stale(url, max_age=EPG_REFRESH_MAX_AGE, retry_after=EPG_REFRESH_RETRY):
+    """Keep the downloaded XMLTV fresh without blocking a page render.
+
+    The EPG plugin regenerates its XMLTV on a schedule, but this plugin serves
+    its own cached copy. Without this, a rebuilt guide only appears after a
+    manual [EPG 불러오기] or a playback refresh.
+    """
+    global _EPG_REFRESH_THREAD, _EPG_REFRESH_ATTEMPT
+    url = (url or '').strip()
+    if not url:
+        return
+    cache = EPGCache()
+    data = cache.snapshot(url)
+    if data and time.time() - float(data.get('updated_at') or 0) < max_age:
+        return
+    with _EPG_REFRESH_LOCK:
+        if _EPG_REFRESH_THREAD is not None and _EPG_REFRESH_THREAD.is_alive():
+            return
+        if time.time() - _EPG_REFRESH_ATTEMPT < retry_after:
+            return
+        _EPG_REFRESH_ATTEMPT = time.time()
+
+        def run():
+            try:
+                cache.refresh(url)
+                logger.info('[hdhomerun_ff] EPG 캐시를 자동으로 갱신했습니다.')
+            except Exception as exc:
+                logger.warning(f'[hdhomerun_ff] EPG 자동 갱신 실패: {exc}')
+
+        _EPG_REFRESH_THREAD = threading.Thread(target=run, name='hdhomerun-ff-epg', daemon=True)
+        _EPG_REFRESH_THREAD.start()
 
 
 def _as_int(value, fallback, minimum, maximum):
@@ -272,6 +312,7 @@ class ModuleBasic(PluginModuleBase):
         settings.update({'basic_transcode_'+key:str(value) for key,value in options.items()})
         device_info=_store().device_profile(settings.get('basic_hdhomerun_device_id') or '').get('discovery',{})
         epg = EPGCache().snapshot((settings.get('basic_epg_url') or '').strip())
+        _refresh_epg_if_stale(settings.get('basic_epg_url'))
         if device_info:
             device_info['tuner_limit']=tuner_budget(settings.get('basic_hdhomerun_tuner_limit') or 'all',device_info['tuner_count'])
         return {

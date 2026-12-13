@@ -433,15 +433,24 @@
           programmeTime.format(current.start*1000)+'–'+programmeTime.format(current.stop*1000) : '');
       });
     }
-    $.ajax({url:root+'current_programmes',type:'POST',dataType:'json',timeout:15000,global:false})
-      .done(function(ret){
-        showProgrammes(ret.programmes || {});
-        programmeStatus.text('편성 조회 '+programmeTime.format(Date.now())).prop('hidden',false);
-      })
-      .fail(function(){
-        showProgrammes({});
-        programmeStatus.text('현재 편성표를 불러오지 못했습니다.').prop('hidden',false);
-      });
+    var programmeRetried=false;
+    function loadProgrammes(){
+      $.ajax({url:root+'current_programmes',type:'POST',dataType:'json',timeout:15000,global:false})
+        .done(function(ret){
+          showProgrammes(ret.programmes || {});
+          programmeStatus.text('편성 조회 '+programmeTime.format(Date.now())).prop('hidden',false);
+          // 서버가 오래된 EPG 캐시를 백그라운드로 다시 받는 중이면 한 번 더 확인한다.
+          if(!programmeRetried){
+            programmeRetried=true;
+            setTimeout(loadProgrammes,6000);
+          }
+        })
+        .fail(function(){
+          showProgrammes({});
+          programmeStatus.text('현재 편성표를 불러오지 못했습니다.').prop('hidden',false);
+        });
+    }
+    loadProgrammes();
   }
   var scanTimer=null;
   var scanRequest=null;

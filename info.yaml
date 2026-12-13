@@ -1,5 +1,5 @@
 title: "HDHomerun(taedolbox)"
-version: "0.7.5-taedolbox.3"
+version: "0.7.5-taedolbox.4"
 package_name: "hdhomerun_ff"
 developer: "taedolbox"
 description: "HDHomeRun 직접 채널을 Shyni에 M3U/HLS로 제공 (taedolbox 개인 빌드)"
