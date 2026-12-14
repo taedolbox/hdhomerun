@@ -307,7 +307,7 @@
         </div>
         <span class="small text-muted ml-2" id="hdhr_filter_status" role="status" aria-live="polite"></span>
       </div>
-      <p class="small text-muted mb-2">Kodi·Shyni 목록에는 <strong>사용 체크한 채널 중 재생 가능한 채널만</strong> 나옵니다. 암호화·제어 서비스·데이터 없음·이름 미수신 채널은 체크해도 목록에 나오지 않습니다. 이름 미수신 채널은 <strong>설정</strong>에서 이름을 저장하면 사용할 수 있습니다.</p>
+      <p class="small text-muted mb-2">Kodi·Shyni 목록에는 <strong>사용 체크한 채널 중 재생 가능한 채널만</strong> 나옵니다. 암호화·제어 서비스·데이터 없음·이름 미수신 채널은 체크해도 목록에 나오지 않습니다. 이름 미수신 채널은 <strong>설정</strong>에서 이름을 저장하면 사용할 수 있습니다. 현재 M3U 소스는 <strong>{% if arg.get('basic_hdhomerun_playlist_source', 'scan') == 'scan' %}스캔 채널{% else %}장비 native lineup{% endif %}</strong> 이며, 다른 소스의 채널은 체크해도 이 M3U에 나오지 않습니다.</p>
       <div id="hdhr_programme_status" class="small text-muted mb-2" role="status" hidden></div>
       <datalist id="hdhr_group_names">{% for group in group_names %}<option value="{{ group }}">{% endfor %}</datalist>
       <datalist id="hdhr_epg_channels">{% for entry in epg_channels %}<option value="{{ entry.id }}" label="{{ entry.name }}">{{ entry.name }}</option>{% endfor %}</datalist>
