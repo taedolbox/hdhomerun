@@ -516,7 +516,7 @@ class ModuleBasic(PluginModuleBase):
                                   any(str(n or '').casefold() == lowered for n in e.get('names', []))), None)
                 if entry is None:
                     return jsonify({'ret': 'warning', 'msg': f'"{for_epg_name}"을 EPG에서 찾지 못했습니다.'})
-                store.set_epg(channel_id, entry['id'])
+                store.set_epg(channel_id, entry['id'], entry['name'])
                 group = channel.get('manual_group_name') or channel.get('group_name') or ''
                 return jsonify({'ret': 'success',
                                 'ch': {'match_epg_name': entry['name'], 'group_name': group},
