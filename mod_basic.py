@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import json
 import re
 import threading
 import time
@@ -28,7 +29,7 @@ from .device_config import tuner_budget, discovery_summary, broadcast_counts, us
 from .transcode_config import DEFAULTS as TRANSCODE_DEFAULTS, PRESETS, validate_options
 from .setup import P, logger
 from .task import snapshot_channel_rows
-from .channel_groups import GROUP_ORDER, channel_identity, group_sort_key, fetch_rules as fetch_group_rules
+from .channel_groups import GROUP_ORDER, channel_identity, fetch_rules as fetch_group_rules
 from .channel_management import is_encrypted, preview_channel, preview_profile
 from .epg import (EPGCache, current_programmes, exact_matches as match_epg, filtered_xmltv,
                   parse_provider_order, validate_url as validate_epg_url)
@@ -305,7 +306,6 @@ class ModuleBasic(PluginModuleBase):
     def _menu_arg(self, sub):
         settings = P.ModelSetting.to_dict()
         channels = [c for c in _store().list_channels() if c['device_id']==settings.get('basic_hdhomerun_device_id')]
-        channels.sort(key=group_sort_key)
         group_profiles = _store().group_profiles()
         channel_groups = {}
         for channel in channels:
@@ -347,6 +347,7 @@ class ModuleBasic(PluginModuleBase):
             'epg_missing_count': sum(1 for channel in channels
                                      if channel['selected'] and not channel['epg_channel_id']),
             'excluded_channel_count': sum(1 for channel in channels if channel.get('excluded_reason')),
+            'blocked_channel_count': _store().blocked_channel_count(settings.get('basic_hdhomerun_device_id') or ''),
             'learned_mux_count': len(_store().learned_preset(settings.get('basic_hdhomerun_device_id') or '')['muxes']),
             'scan_export_url': _api_url(f'/{P.package_name}/api/scan_preset.json'),
             'channel_summary': _store().summary(),
@@ -370,7 +371,7 @@ class ModuleBasic(PluginModuleBase):
         try:
             if sub == 'preview':
                 if not req.args.get('i'):
-                    return redirect(f'/{P.package_name}/basic/device')
+                    return redirect(f'/{P.package_name}/basic/channel')
                 if _PRESET_SCAN_RUNNER.status()['running']:
                     return Response('스캔이 끝난 뒤 미리보기를 실행하세요. 진행 중인 스캔은 중단하지 않았습니다.', status=409, mimetype='text/plain')
                 channel = preview_channel(_store(), req.args.get('i'), P.ModelSetting.get('basic_hdhomerun_device_id'))
@@ -391,7 +392,7 @@ class ModuleBasic(PluginModuleBase):
                     epg_channels=EPGCache().snapshot((P.ModelSetting.get('basic_epg_url') or '').strip()).get('channels', [])), mimetype='text/html',
                     headers={'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer'})
             sub = sub or 'device'
-            if sub not in {'device', 'preset', 'playback', 'diagnostics'}:
+            if sub not in {'device', 'channel', 'preset', 'playback', 'api', 'diagnostics'}:
                 sub = 'device'
             return render_template(
                 f'{P.package_name}_{self.name}_setting.html',
@@ -478,11 +479,112 @@ class ModuleBasic(PluginModuleBase):
                 channel = store.get_channel(channel_id)
                 return jsonify({'ret': 'success', 'name': channel['name'], 'name_override': channel['name_override'],
                     'msg': 'EPG 채널명과 ID를 적용했습니다. Shyni M3U·EPG 목록을 새로고침하세요.' if identity else 'EPG 연결을 해제했습니다.'})
-            if sub in {'set_channel_name', 'delete_channel', 'delete_encrypted_channels'}:
+            if sub == 'save_channels':
+                if req.method != 'POST':
+                    return jsonify({'ret': 'warning', 'msg': 'POST 요청이 필요합니다.'}), 405
+                device_id = P.ModelSetting.get('basic_hdhomerun_device_id')
+                try:
+                    rows = json.loads(req.form.get('rows') or '[]')
+                except (TypeError, ValueError):
+                    raise ValueError('저장할 채널 목록을 읽지 못했습니다. 화면을 새로고침하세요.')
+                if not isinstance(rows, list):
+                    raise ValueError('저장할 채널 목록 형식이 올바르지 않습니다.')
+                snapshot = EPGCache().snapshot((P.ModelSetting.get('basic_epg_url') or '').strip()) or {}
+                entries = snapshot.get('channels', [])
+                by_id = {entry['id']: entry for entry in entries}
+                current = {channel['channel_id']: channel for channel in _store().list_channels()
+                           if channel['device_id'] == device_id}
+
+                def find_entry(text):
+                    text = str(text or '').strip()
+                    if not text:
+                        return None
+                    if text in by_id:
+                        return by_id[text]
+                    lowered = text.casefold()
+                    for entry in entries:
+                        names = [entry.get('name'), *(entry.get('names') or [])]
+                        if any(str(name or '').strip().casefold() == lowered for name in names):
+                            return entry
+                    return None
+
+                for row in rows:
+                    if not isinstance(row, dict):
+                        continue
+                    text = str(row.get('epg') or '').strip()
+                    if not text:
+                        row['epg'], row['epg_name'] = '', ''
+                        continue
+                    entry = find_entry(text)
+                    if entry is not None:
+                        row['epg'], row['epg_name'] = entry['id'], entry['name']
+                        continue
+                    # Keep an existing link when the EPG source changed and the
+                    # old ID is no longer in the loaded list.
+                    channel = current.get(str(row.get('id') or '').strip()) or {}
+                    existing = (channel.get('epg_channel_id') or '', channel.get('epg_channel_name') or '')
+                    if text in existing:
+                        row['epg'], row['epg_name'] = existing
+                        continue
+                    if entries:
+                        raise ValueError(f'EPG 목록에서 "{text}"를 찾지 못했습니다. [EPG 채널 목록]에서 선택하세요.')
+                    raise ValueError('먼저 [EPG 불러오기]로 EPG 목록을 저장한 뒤 채널을 연결하세요.')
+                count = _store().save_channel_edits(device_id, rows)
+                return jsonify({'ret': 'success', 'updated': count,
+                    'msg': f'채널 {count}개를 저장했습니다. Shyni·Kodi의 M3U/EPG 목록을 새로고침하세요.'})
+            if sub == 'match_channel_epg':
+                if req.method != 'POST':
+                    return jsonify({'ret': 'warning', 'msg': 'POST 요청이 필요합니다.'}), 405
+                store, cache = _store(), EPGCache()
+                device_id = P.ModelSetting.get('basic_hdhomerun_device_id')
+                channel = store.get_channel(str(req.form.get('channel_id') or '').strip())
+                if not channel or channel['device_id'] != device_id:
+                    raise ValueError('현재 장비의 채널을 찾지 못했습니다.')
+                data = cache.snapshot((P.ModelSetting.get('basic_epg_url') or '').strip())
+                if not data:
+                    raise ValueError('먼저 [EPG 불러오기]를 실행하세요.')
+                entries = data.get('channels', [])
+                text = str(req.form.get('epg') or '').strip()
+                entry = None
+                if text:
+                    entry = next((e for e in entries if e['id'] == text), None)
+                    if entry is None:
+                        lowered = text.casefold()
+                        entry = next((e for e in entries
+                                      if any(str(name or '').strip().casefold() == lowered
+                                             for name in [e.get('name'), *(e.get('names') or [])])), None)
+                if entry is None:
+                    probe = dict(channel, epg_channel_id='')
+                    order = parse_provider_order(P.ModelSetting.get('basic_epg_provider_priority'))
+                    identities = store.group_rules()['rules'].get('_channel_ids')
+                    matches = match_epg([probe], entries, order,
+                                        catalog_identity=(lambda name: channel_identity(name, identities)) if identities else None)
+                    entry = matches.get(channel['channel_id'])
+                if entry is None:
+                    return jsonify({'ret': 'warning',
+                        'msg': '같은 이름의 EPG 채널을 찾지 못했습니다. [EPG 채널 목록]에서 직접 선택하세요.'})
+                return jsonify({'ret': 'success', 'epg_id': entry['id'], 'epg_name': entry['name'],
+                    'msg': f'EPG "{entry["name"]}"을 찾았습니다. [저장]을 눌러 반영하세요.'})
+            if sub in {'set_channel_name', 'delete_channel', 'delete_encrypted_channels', 'delete_unusable_channels'}:
                 if req.method != 'POST':
                     return jsonify({'ret': 'warning', 'msg': 'POST 요청이 필요합니다.'}), 405
                 store = _store()
                 device_id = P.ModelSetting.get('basic_hdhomerun_device_id')
+                if sub == 'delete_unusable_channels':
+                    if _PRESET_SCAN_RUNNER.status()['running']:
+                        raise ValueError('스캔 완료 후 삭제하세요. 진행 중인 스캔은 중단하지 않았습니다.')
+                    if not _is_true(req.form.get('confirm')):
+                        raise ValueError('사용할 수 없는 채널 일괄 삭제 확인이 필요합니다.')
+                    channels = [c for c in store.list_channels() if c['device_id'] == device_id]
+                    reasons = {}
+                    for channel in channels:
+                        if channel.get('excluded_reason'):
+                            reasons[channel['excluded_reason']] = reasons.get(channel['excluded_reason'], 0) + 1
+                    count = store.delete_unusable_channels(device_id)
+                    detail = ', '.join(f'{reason} {value}개' for reason, value in reasons.items())
+                    return jsonify({'ret': 'success', 'deleted': count,
+                        'msg': f'사용할 수 없는 채널 {count}개를 삭제했습니다' + (f' ({detail})' if detail else '') +
+                               '. 삭제 기록에 남겨 다시 검색되지 않습니다. [삭제 기록 비우기]로 되돌릴 수 있습니다.'})
                 if sub == 'delete_encrypted_channels':
                     if _PRESET_SCAN_RUNNER.status()['running']:
                         raise ValueError('스캔 완료 후 삭제하세요. 진행 중인 스캔은 중단하지 않았습니다.')
@@ -490,7 +592,7 @@ class ModuleBasic(PluginModuleBase):
                         raise ValueError('암호화 채널 일괄 삭제 확인이 필요합니다.')
                     count = store.delete_encrypted_channels(device_id)
                     return jsonify({'ret': 'success', 'deleted': count,
-                        'msg': f'암호화 채널 {count}개를 삭제했습니다. 제어 서비스·데이터 없음은 유지하며, 재스캔에서 다시 발견되면 등록됩니다.'})
+                        'msg': f'암호화 채널 {count}개를 삭제했습니다. 제어 서비스·데이터 없음은 유지하며, 삭제한 채널은 다시 검색되지 않습니다.'})
                 channel_id = str(req.form.get('channel_id') or '').strip()
                 channel = store.get_channel(channel_id)
                 if not channel or channel['device_id'] != device_id:
@@ -507,7 +609,16 @@ class ModuleBasic(PluginModuleBase):
                     raise ValueError('채널 삭제 확인이 필요합니다.')
                 deleted = store.delete_channel(channel_id)
                 return jsonify({'ret': 'success' if deleted else 'warning', 'deleted': int(deleted),
-                    'msg': '현재 목록에서 삭제했습니다. 다음 스캔·라인업 갱신에서 다시 발견되면 등록됩니다.'})
+                    'msg': '현재 목록에서 삭제하고 삭제 기록에 남겼습니다. [삭제 기록 비우기] 전에는 스캔에서 다시 등록되지 않습니다.'})
+            if sub == 'clear_channel_blocks':
+                if req.method != 'POST':
+                    return jsonify({'ret': 'warning', 'msg': 'POST 요청이 필요합니다.'}), 405
+                if not _is_true(req.form.get('confirm')):
+                    raise ValueError('삭제 기록 비우기 확인이 필요합니다.')
+                device_id = P.ModelSetting.get('basic_hdhomerun_device_id')
+                count = _store().clear_channel_blocks(device_id)
+                return jsonify({'ret': 'success', 'cleared': count,
+                    'msg': f'삭제 기록 {count}개를 비웠습니다. 다음 스캔·라인업 갱신에서 다시 발견되면 등록됩니다.'})
             if sub == 'set_channel_profile':
                 channel_id = str(req.form.get('channel_id') or '').strip()
                 if not channel_id:

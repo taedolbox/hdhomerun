@@ -93,6 +93,10 @@ class ChannelStore:
             connection.execute('''CREATE TABLE IF NOT EXISTS hdhomerun_ff_group_profile (
                 group_name TEXT PRIMARY KEY, output_profile TEXT NOT NULL
             )''')
+            connection.execute('''CREATE TABLE IF NOT EXISTS hdhomerun_ff_channel_block (
+                channel_id TEXT PRIMARY KEY, device_id TEXT NOT NULL,
+                name TEXT NOT NULL DEFAULT '', created_time TEXT NOT NULL
+            )''')
             connection.execute(
                 """
                 CREATE INDEX IF NOT EXISTS idx_hdhomerun_ff_channel_device
@@ -165,6 +169,14 @@ class ChannelStore:
         if require_disabled and any(row['enabled'] for row in rows):
             raise ValueError('discovery-only channels must stay disabled')
 
+        # Channels the user deleted stay deleted across scans/lineup refreshes
+        # until they clear the deletion history from the channel tab.
+        with self._connection() as connection:
+            blocked = {item['channel_id'] for item in connection.execute(
+                'SELECT channel_id FROM hdhomerun_ff_channel_block WHERE device_id = ?', (device_id,))}
+        if blocked:
+            rows = [row for row in rows if row['channel_id'] not in blocked]
+
         timestamp = now_str()
         incoming_ids = {row['channel_id'] for row in rows}
         with self._connection() as connection:
@@ -189,7 +201,6 @@ class ChannelStore:
                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     ON CONFLICT(channel_id) DO UPDATE SET
                         device_id=excluded.device_id,
-                        guide_number=excluded.guide_number,
                         name=excluded.name,
                         source_url=excluded.source_url,
                         logo_url=excluded.logo_url,
@@ -400,13 +411,142 @@ class ChannelStore:
                 WHERE device_id=? AND (COALESCE(epg_channel_id, '') != '' OR COALESCE(epg_channel_name, '') != '')''',
                 (now_str(), device_id)).rowcount
 
-    def delete_channel(self, channel_id: str) -> bool:
-        """Remove the saved row only; the next scan may discover it again."""
+    def save_channel_edits(self, device_id: str, rows: list[dict[str, Any]]) -> int:
+        """Apply the channel tab's batch save atomically.
+
+        The upstream channel tab sends every edited row at once.  Only the
+        sent rows change, but channel numbers are validated across the whole
+        device so a filtered view cannot create silent duplicates.
+        """
+        device_id = str(device_id or '').strip()
+        if not device_id:
+            raise ValueError('먼저 사용할 장비를 확인하세요.')
+        current = {c['channel_id']: c for c in self.list_channels() if c['device_id'] == device_id}
+        if not current:
+            raise ValueError('저장할 채널이 없습니다.')
+        updates = {}
+        for row in rows or []:
+            if not isinstance(row, dict):
+                raise ValueError('저장할 채널 목록 형식이 올바르지 않습니다.')
+            channel_id = str(row.get('id') or '').strip()
+            if channel_id not in current:
+                raise ValueError('현재 장비의 채널이 아닙니다. 화면을 새로고침하세요.')
+            channel = current[channel_id]
+            number = str(row.get('number') or '').strip()
+            if not number or len(number) > 32 or any(c in number for c in '\r\n\x00'):
+                raise ValueError(f'[{channel["name"]}] 채널 번호를 32자 이내로 입력하세요.')
+            name = str(row.get('name') or '').strip()
+            if len(name) > 256 or any(ord(c) < 32 or ord(c) == 127 for c in name):
+                raise ValueError(f'[{channel["name"]}] 채널명은 줄바꿈 없이 256자 이내로 입력하세요.')
+            # An untouched field arrives as the current display name.  Keep the
+            # stored override empty so EPG/broadcast names can still follow.
+            if name == channel['name']:
+                name = channel['name_override']
+            group = str(row.get('group') or '').strip()
+            if len(group) > 100 or any(c in group for c in '\r\n\x00'):
+                raise ValueError(f'[{channel["name"]}] 그룹명은 줄바꿈 없이 100자 이내로 입력하세요.')
+            epg_id = str(row.get('epg') or '').strip()
+            epg_name = str(row.get('epg_name') or '').strip()
+            if any(len(value) > 256 or any(ord(c) < 32 or ord(c) == 127 for c in value)
+                   for value in (epg_id, epg_name)):
+                raise ValueError(f'[{channel["name"]}] EPG 이름 형식을 확인하세요.')
+            if bool(epg_id) != bool(epg_name):
+                raise ValueError(f'[{channel["name"]}] EPG 목록에서 채널을 선택하세요.')
+            updates[channel_id] = {
+                'number': number, 'name': name, 'group': group,
+                'epg_id': epg_id, 'epg_name': epg_name,
+                'use': 1 if row.get('use') else 0,
+            }
+        if not updates:
+            raise ValueError('저장할 변경 내용이 없습니다.')
+        numbers = {channel_id: updates.get(channel_id, {}).get('number', channel['guide_number'])
+                   for channel_id, channel in current.items()}
+        seen = set()
+        for number in numbers.values():
+            if not number:
+                continue
+            if number in seen:
+                raise ValueError(f'채널 번호 {number}가 중복됩니다. 번호를 고치거나 [현재 순서대로 번호 부여]를 누르세요.')
+            seen.add(number)
+        timestamp = now_str()
+        with self._connection() as connection:
+            connection.execute('BEGIN IMMEDIATE')
+            for channel_id, values in updates.items():
+                connection.execute(
+                    '''UPDATE hdhomerun_ff_channel
+                       SET guide_number=?, name_override=?, manual_group_name=?,
+                           epg_channel_id=?, epg_channel_name=?, selected=?,
+                           enabled=CASE WHEN TRIM(source_url) != '' THEN ? ELSE 0 END,
+                           updated_time=?
+                       WHERE channel_id=? AND device_id=?''',
+                    (values['number'], values['name'], values['group'], values['epg_id'],
+                     values['epg_name'], values['use'], values['use'], timestamp,
+                     channel_id, device_id),
+                )
+        return len(updates)
+
+    def delete_unusable_channels(self, device_id: str) -> int:
+        """Delete encrypted and otherwise unpublishable rows of one device."""
+        device_id = str(device_id or '').strip()
+        if not device_id:
+            raise ValueError('먼저 사용할 장비를 확인하세요.')
+        channels = [c for c in self.list_channels() if c['device_id'] == device_id
+                    and c.get('excluded_reason')]
+        if not channels:
+            return 0
+        timestamp = now_str()
         self.init_db()
         with self._connection() as connection:
-            changed = connection.execute('DELETE FROM hdhomerun_ff_channel WHERE channel_id=?',
-                                         (str(channel_id or '').strip(),)).rowcount
-        return changed == 1
+            connection.execute('BEGIN IMMEDIATE')
+            connection.executemany(
+                '''INSERT INTO hdhomerun_ff_channel_block (channel_id, device_id, name, created_time)
+                   VALUES (?, ?, ?, ?)
+                   ON CONFLICT(channel_id) DO UPDATE SET device_id=excluded.device_id, name=excluded.name''',
+                [(c['channel_id'], device_id, c['name'], timestamp) for c in channels],
+            )
+            connection.executemany(
+                'DELETE FROM hdhomerun_ff_channel WHERE channel_id=? AND device_id=?',
+                [(c['channel_id'], device_id) for c in channels],
+            )
+        return len(channels)
+
+    def blocked_channel_count(self, device_id: str) -> int:
+        self.init_db()
+        with self._connection() as connection:
+            return connection.execute(
+                'SELECT COUNT(*) FROM hdhomerun_ff_channel_block WHERE device_id=?',
+                (str(device_id or '').strip(),),
+            ).fetchone()[0]
+
+    def clear_channel_blocks(self, device_id: str) -> int:
+        """Forget deleted channel IDs so a later scan can discover them again."""
+        self.init_db()
+        with self._connection() as connection:
+            return connection.execute(
+                'DELETE FROM hdhomerun_ff_channel_block WHERE device_id=?',
+                (str(device_id or '').strip(),),
+            ).rowcount
+
+    def delete_channel(self, channel_id: str) -> bool:
+        """Remove the row and remember it so a scan cannot re-add it silently."""
+        channel_id = str(channel_id or '').strip()
+        if not channel_id:
+            return False
+        self.init_db()
+        with self._connection() as connection:
+            row = connection.execute(
+                'SELECT device_id, name FROM hdhomerun_ff_channel WHERE channel_id=?', (channel_id,)
+            ).fetchone()
+            if row is None:
+                return False
+            connection.execute(
+                '''INSERT INTO hdhomerun_ff_channel_block (channel_id, device_id, name, created_time)
+                   VALUES (?, ?, ?, ?)
+                   ON CONFLICT(channel_id) DO UPDATE SET device_id=excluded.device_id, name=excluded.name''',
+                (channel_id, row['device_id'], row['name'], now_str()),
+            )
+            connection.execute('DELETE FROM hdhomerun_ff_channel WHERE channel_id=?', (channel_id,))
+        return True
 
     def delete_encrypted_channels(self, device_id: str) -> int:
         """Delete only explicitly encrypted rows of the current device."""

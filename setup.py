@@ -17,9 +17,11 @@ setting = {
                 'uri': 'basic',
                 'name': 'HDHomeRun',
                 'list': [
-                    {'uri': 'device', 'name': '장비 / 채널'},
+                    {'uri': 'device', 'name': '장비'},
+                    {'uri': 'channel', 'name': '채널'},
                     {'uri': 'preset', 'name': '주파수 프리셋'},
-                    {'uri': 'playback', 'name': '재생 / API'},
+                    {'uri': 'playback', 'name': '재생'},
+                    {'uri': 'api', 'name': 'API'},
                     {'uri': 'diagnostics', 'name': '진단'},
                 ],
             },
