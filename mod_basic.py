@@ -496,20 +496,27 @@ class ModuleBasic(PluginModuleBase):
                     identities = store.group_rules()['rules'].get('_channel_ids')
                     matches = match_epg(channels, data['channels'], order,
                                         catalog_identity=(lambda name: channel_identity(name, identities)) if identities else None)
+                epg_plugin_msg = ''
                 try:
                     from epg.model_channel import ModelEpgChannel
+                    epg_extra = 0
                     for ch in channels:
                         if ch['channel_id'] in matches or ch.get('epg_channel_id'):
                             continue
                         epg_ch = ModelEpgChannel.get_by_prefer(ch['name'])
                         if epg_ch:
                             matches[ch['channel_id']] = {'id': epg_ch.name, 'name': epg_ch.name}
-                except Exception:
+                            epg_extra += 1
+                    if epg_extra:
+                        epg_plugin_msg = f' (epg 플러그인 {epg_extra}개 포함)'
+                except ImportError:
                     pass
+                except Exception as epg_exc:
+                    epg_plugin_msg = f' (epg 플러그인 오류: {epg_exc})'
                 if not matches:
-                    return jsonify({'ret': 'warning', 'msg': 'EPG에서 매칭할 채널을 찾지 못했습니다.'})
+                    return jsonify({'ret': 'warning', 'msg': f'EPG에서 매칭할 채널을 찾지 못했습니다.{epg_plugin_msg}'})
                 count = store.apply_epg_matches(matches)
-                return jsonify({'ret': 'success', 'msg': f'{count}개를 EPG에 연결했습니다.'})
+                return jsonify({'ret': 'success', 'msg': f'{count}개를 EPG에 연결했습니다.{epg_plugin_msg}'})
 
             if command == 'match_for_epg_name':
                 channel_id = str(arg1 or '').strip()
@@ -545,8 +552,11 @@ class ModuleBasic(PluginModuleBase):
                             return jsonify({'ret': 'success',
                                             'ch': {'match_epg_name': epg_ch.name, 'group_name': group},
                                             'msg': f'"{epg_ch.name}"에 연결했습니다.'})
-                    except Exception:
+                        return jsonify({'ret': 'warning', 'msg': f'epg 플러그인에서도 "{for_epg_name}"을 찾지 못했습니다.'})
+                    except ImportError:
                         pass
+                    except Exception as epg_exc:
+                        return jsonify({'ret': 'warning', 'msg': f'epg 플러그인 오류: {epg_exc}'})
                     return jsonify({'ret': 'warning', 'msg': f'"{for_epg_name}"을 EPG에서 찾지 못했습니다.'})
                 store.set_epg(channel_id, entry['id'], entry['name'])
                 group = channel.get('manual_group_name') or channel.get('group_name') or ''
