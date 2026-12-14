@@ -230,7 +230,7 @@ function make_list() {
     tmp +=  data[i].scan_vid
     str += j_col(2, tmp);
 
-    tmp = '<input id="ch_number|'+data[i].id+'" name="ch_number|'+data[i].id +'"  class="form-control form-control-sm w-100" min="1" type="number" value="'+ data[i].ch_number +'">'
+    tmp = '<input id="ch_number|'+data[i].id+'" name="ch_number|'+data[i].id +'"  class="form-control form-control-sm w-100" min="0" type="number" value="'+ data[i].ch_number +'">'
     str += j_col(1, tmp);
 
     tmp = '<input id="scan_name|'+data[i].id+'" name="scan_name|'+data[i].id +'"  class="form-control form-control-sm w-100" type="text" value="'+ data[i].scan_name +'">'
