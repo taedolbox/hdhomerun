@@ -394,6 +394,26 @@ class ModuleBasic(PluginModuleBase):
             sub = sub or 'device'
             if sub not in {'device', 'channel', 'preset', 'playback', 'api', 'diagnostics'}:
                 sub = 'device'
+            if sub == 'channel':
+                arg = {
+                    'ddns': '',
+                    'apikey': '',
+                    'package_name': P.package_name,
+                    'ajax_sub': self.name,
+                    'page_sub': sub,
+                }
+                return render_template(f'{P.package_name}_{self.name}_channel.html', arg=arg)
+            if sub == 'api':
+                arg = {
+                    'm3u': _api_url(f'/{P.package_name}/api/m3u'),
+                    'm3u_trans': _api_url(f'/{P.package_name}/api/m3u_trans'),
+                    'xmltv': _api_url(f'/{P.package_name}/api/xmltv'),
+                    'proxy': _api_url(f'/{P.package_name}/proxy/discover.json'),
+                    'package_name': P.package_name,
+                    'ajax_sub': self.name,
+                    'page_sub': sub,
+                }
+                return render_template(f'{P.package_name}_{self.name}_api.html', arg=arg)
             return render_template(
                 f'{P.package_name}_{self.name}_setting.html',
                 **self._menu_arg(sub),
@@ -403,6 +423,183 @@ class ModuleBasic(PluginModuleBase):
         except Exception as exc:
             logger.exception('[hdhomerun_ff] menu failed: %s', exc)
             return Response(f'HDHomerun(taedolbox) menu error: {exc}', status=500, mimetype='text/plain')
+
+    def process_command(self, command, arg1, arg2, arg3, req):
+        try:
+            import urllib.parse as _up
+            store = _store()
+            device_id = P.ModelSetting.get('basic_hdhomerun_device_id') or ''
+
+            def _sorted_channels():
+                channels = [c for c in store.list_channels() if c['device_id'] == device_id]
+                channels.sort(key=lambda c: (
+                    int(float(c['guide_number'])) if c.get('guide_number') and str(c['guide_number']).replace('.', '').lstrip('-').isdigit() else 9999,
+                    c['channel_id'],
+                ))
+                return channels
+
+            def _fmt(ch):
+                raw = ch.get('raw_data') or {}
+                if isinstance(raw, str):
+                    try:
+                        raw = json.loads(raw)
+                    except Exception:
+                        raw = {}
+                scan_vid = ''
+                if isinstance(raw.get('VirtualChannel'), dict):
+                    scan_vid = str(raw['VirtualChannel'].get('ProgramNumber', ''))
+                elif raw.get('program'):
+                    scan_vid = str(raw['program'])
+                try:
+                    ch_number = int(float(ch['guide_number'])) if ch.get('guide_number') else 0
+                except (ValueError, TypeError):
+                    ch_number = 0
+                return {
+                    'id': ch['channel_id'],
+                    'scan_vid': scan_vid,
+                    'scan_name': ch['name'],
+                    'for_epg_name': ch.get('epg_channel_name') or '',
+                    'match_epg_name': ch.get('epg_channel_name') or '',
+                    'group_name': ch.get('manual_group_name') or ch.get('group_name') or '',
+                    'use': bool(ch.get('selected')),
+                    'use_vid': False,
+                    'ch_number': ch_number,
+                    'url': ch.get('source_url') or '',
+                    'url_trans': '',
+                    'current_program': '',
+                    'excluded_reason': ch.get('excluded_reason') or '',
+                }
+
+            if command == 'load_db':
+                return jsonify({'setting': P.ModelSetting.to_dict(),
+                                'data': [_fmt(c) for c in _sorted_channels()]})
+
+            if command == 'epg_channel_list':
+                epg = EPGCache().snapshot((P.ModelSetting.get('basic_epg_url') or '').strip())
+                if not epg:
+                    return jsonify({'ret': 'warning', 'title': 'EPG 채널 목록',
+                                    'modal': '먼저 채널 탭에서 EPG 주소를 저장하고 불러오세요.\n(/hdhomerun_ff/basic/channel)'})
+                entries = epg.get('channels', [])
+                modal = '\n'.join(f"{e['id']}  —  {e['name']}" for e in entries)
+                return jsonify({'ret': 'success', 'title': f'EPG 채널 목록 ({len(entries)}개)',
+                                'modal': modal or '(EPG 채널 없음)'})
+
+            if command == 'auto_epg_match':
+                saved_url = (P.ModelSetting.get('basic_epg_url') or '').strip()
+                data = EPGCache().snapshot(saved_url)
+                if not data:
+                    return jsonify({'ret': 'warning', 'msg': '먼저 채널 탭에서 EPG를 불러오세요.'})
+                order = parse_provider_order(P.ModelSetting.get('basic_epg_provider_priority'))
+                identities = store.group_rules()['rules'].get('_channel_ids')
+                channels = [c for c in store.list_channels() if c['device_id'] == device_id]
+                matches = match_epg(channels, data['channels'], order,
+                                    catalog_identity=(lambda name: channel_identity(name, identities)) if identities else None)
+                count = store.apply_epg_matches(matches)
+                return jsonify({'ret': 'success', 'msg': f'{count}개를 EPG에 연결했습니다.'})
+
+            if command == 'match_for_epg_name':
+                channel_id = str(arg1 or '').strip()
+                for_epg_name = str(arg2 or '').strip()
+                channel = store.get_channel(channel_id)
+                if not channel or channel['device_id'] != device_id:
+                    return jsonify({'ret': 'warning', 'msg': '채널을 찾지 못했습니다.'})
+                epg = EPGCache().snapshot((P.ModelSetting.get('basic_epg_url') or '').strip())
+                if not epg:
+                    return jsonify({'ret': 'warning', 'msg': '먼저 채널 탭에서 EPG를 불러오세요.'})
+                entries = epg.get('channels', [])
+                entry = None
+                if for_epg_name:
+                    lowered = for_epg_name.casefold()
+                    entry = next((e for e in entries if e['id'] == for_epg_name or
+                                  e.get('name', '').casefold() == lowered or
+                                  any(str(n or '').casefold() == lowered for n in e.get('names', []))), None)
+                if entry is None:
+                    return jsonify({'ret': 'warning', 'msg': f'"{for_epg_name}"을 EPG에서 찾지 못했습니다.'})
+                store.set_epg(channel_id, entry['id'])
+                group = channel.get('manual_group_name') or channel.get('group_name') or ''
+                return jsonify({'ret': 'success',
+                                'ch': {'match_epg_name': entry['name'], 'group_name': group},
+                                'msg': f'"{entry["name"]}"에 연결했습니다.'})
+
+            if command == 'delete':
+                channel_id = str(arg1 or '').strip()
+                if store.delete_channel(channel_id):
+                    return jsonify({'ret': 'success',
+                                    'data': [_fmt(c) for c in _sorted_channels()],
+                                    'msg': '삭제했습니다.'})
+                return jsonify({'ret': 'warning', 'msg': '삭제 실패'})
+
+            if command == 'save':
+                formdata = str(arg1 or '')
+                raw_params = {}
+                for param in formdata.split('&'):
+                    if '=' not in param or '|' not in param.split('=')[0]:
+                        continue
+                    tmp, value = param.split('=', 1)
+                    value = _up.unquote(value)
+                    tmp = _up.unquote(tmp)
+                    key, ch_id = tmp.split('|', 1)
+                    raw_params.setdefault(ch_id, {})[key] = value
+                epg_snap = EPGCache().snapshot((P.ModelSetting.get('basic_epg_url') or '').strip()) or {}
+                epg_entries = epg_snap.get('channels', [])
+                by_id = {e['id']: e for e in epg_entries}
+                by_name = {e['name'].casefold(): e for e in epg_entries}
+                rows = []
+                for ch_id, values in raw_params.items():
+                    for_epg = str(values.get('for_epg_name') or '').strip()
+                    epg_id, epg_name = '', ''
+                    if for_epg:
+                        entry = by_id.get(for_epg) or by_name.get(for_epg.casefold())
+                        if entry:
+                            epg_id, epg_name = entry['id'], entry['name']
+                        else:
+                            existing = store.get_channel(ch_id) or {}
+                            if for_epg == existing.get('epg_channel_name'):
+                                epg_id = existing.get('epg_channel_id', '')
+                                epg_name = existing.get('epg_channel_name', '')
+                            else:
+                                epg_id, epg_name = for_epg, for_epg
+                    rows.append({
+                        'id': ch_id,
+                        'use': values.get('use_checkbox', 'False') in ('True', 'true', '1'),
+                        'number': str(values.get('ch_number') or ''),
+                        'name': str(values.get('scan_name') or ''),
+                        'epg': epg_id,
+                        'epg_name': epg_name,
+                        'group': str(values.get('group_name') or ''),
+                    })
+                count = store.save_channel_edits(device_id, rows)
+                return jsonify({'ret': 'success',
+                                'data': [_fmt(c) for c in _sorted_channels()],
+                                'msg': f'{count}개를 저장했습니다.'})
+
+            if command == 'group_sort':
+                channels = _sorted_channels()
+                orders = [x.strip() for x in
+                          'TOP, 지상파, 종합편성, 연예/오락, 뉴스/경제, 드라마, 여성/패션, 스포츠, 영화, 음악, 만화, 어린이, 교양, 다큐, 교육, 레저, 공공, 종교, 홈쇼핑, 해외위성, 라디오, 기타'.split(',')]
+                orders.append('기타')
+                grouped = {o: [] for o in orders}
+                for ch in channels:
+                    g = ch.get('manual_group_name') or ch.get('group_name') or ''
+                    if g in grouped:
+                        grouped[g].append(ch)
+                    else:
+                        grouped.setdefault('기타', []).append(ch)
+                result = []
+                for o in orders:
+                    result.extend(grouped.get(o, []))
+                return jsonify({'ret': 'success', 'data': [_fmt(c) for c in result]})
+
+            if command == 'm3u_make':
+                count = len(_playlist_channels())
+                return jsonify({'ret': 'success', 'msg': f'{count}개 채널 M3U 준비됨'})
+
+            return jsonify({'ret': 'warning', 'msg': f'알 수 없는 명령: {command}'})
+        except ValueError as exc:
+            return jsonify({'ret': 'danger', 'msg': str(exc)})
+        except Exception as exc:
+            logger.exception('[hdhomerun_ff] process_command failed: %s', exc)
+            return jsonify({'ret': 'danger', 'msg': str(exc)})
 
     def process_ajax(self, sub, req):
         try:
