@@ -37,6 +37,34 @@ from .epg import (EPGCache, current_programmes, exact_matches as match_epg, filt
 
 
 _CONSUMER_RE = re.compile(r'^[A-Za-z0-9_-]{1,64}$')
+
+
+def _epg_db_find(name):
+    """epg_data.db를 직접 SQLite로 조회해 채널명/카테고리 반환. 없으면 None."""
+    import sqlite3 as _sq3
+    try:
+        import epg as _epg_mod
+        db_path = os.path.join(os.path.dirname(_epg_mod.__file__), 'files', 'epg_data.db')
+    except Exception:
+        return None
+    if not os.path.isfile(db_path):
+        return None
+
+    def _norm(s):
+        return str(s or '').lower().strip().replace('-', '').replace(' ', '').upper()
+
+    search = _norm(name)
+    if not search:
+        return None
+    try:
+        with _sq3.connect(db_path, timeout=5) as conn:
+            for row_name, row_category, row_aka in conn.execute(
+                    'SELECT name, category, aka FROM epg_channel WHERE aka IS NOT NULL'):
+                if search in [_norm(x) for x in str(row_aka).splitlines()]:
+                    return {'name': row_name, 'category': row_category or ''}
+    except Exception:
+        pass
+    return None
 _PRESET_SCAN_RUNNER = PresetScanRunner()
 _SHYNI_EPG_ENDPOINT = 'epg_shyni.xml'
 _EPG_REFRESH_LOCK = threading.Lock()
@@ -497,22 +525,16 @@ class ModuleBasic(PluginModuleBase):
                     matches = match_epg(channels, data['channels'], order,
                                         catalog_identity=(lambda name: channel_identity(name, identities)) if identities else None)
                 epg_plugin_msg = ''
-                try:
-                    from epg.model_channel import ModelEpgChannel
-                    epg_extra = 0
-                    for ch in channels:
-                        if ch['channel_id'] in matches or ch.get('epg_channel_id'):
-                            continue
-                        epg_ch = ModelEpgChannel.get_by_prefer(ch['name'])
-                        if epg_ch:
-                            matches[ch['channel_id']] = {'id': epg_ch.name, 'name': epg_ch.name}
-                            epg_extra += 1
-                    if epg_extra:
-                        epg_plugin_msg = f' (epg 플러그인 {epg_extra}개 포함)'
-                except ImportError:
-                    pass
-                except Exception as epg_exc:
-                    epg_plugin_msg = f' (epg 플러그인 오류: {epg_exc})'
+                epg_extra = 0
+                for ch in channels:
+                    if ch['channel_id'] in matches or ch.get('epg_channel_id'):
+                        continue
+                    hit = _epg_db_find(ch['name'])
+                    if hit:
+                        matches[ch['channel_id']] = {'id': hit['name'], 'name': hit['name']}
+                        epg_extra += 1
+                if epg_extra:
+                    epg_plugin_msg = f' (epg DB {epg_extra}개 포함)'
                 if not matches:
                     return jsonify({'ret': 'warning', 'msg': f'EPG에서 매칭할 채널을 찾지 못했습니다.{epg_plugin_msg}'})
                 count = store.apply_epg_matches(matches)
@@ -543,20 +565,13 @@ class ModuleBasic(PluginModuleBase):
                                   (norm and any(_epg_key(str(n or '')) == norm for n in e.get('names', [])))),
                                  None)
                 if entry is None:
-                    try:
-                        from epg.model_channel import ModelEpgChannel
-                        epg_ch = ModelEpgChannel.get_by_prefer(for_epg_name)
-                        if epg_ch:
-                            store.set_epg(channel_id, epg_ch.name, epg_ch.name)
-                            group = epg_ch.category or channel.get('manual_group_name') or channel.get('group_name') or ''
-                            return jsonify({'ret': 'success',
-                                            'ch': {'match_epg_name': epg_ch.name, 'group_name': group},
-                                            'msg': f'"{epg_ch.name}"에 연결했습니다.'})
-                        return jsonify({'ret': 'warning', 'msg': f'epg 플러그인에서도 "{for_epg_name}"을 찾지 못했습니다.'})
-                    except ImportError:
-                        pass
-                    except Exception as epg_exc:
-                        return jsonify({'ret': 'warning', 'msg': f'epg 플러그인 오류: {epg_exc}'})
+                    hit = _epg_db_find(for_epg_name)
+                    if hit:
+                        store.set_epg(channel_id, hit['name'], hit['name'])
+                        group = hit.get('category') or channel.get('manual_group_name') or channel.get('group_name') or ''
+                        return jsonify({'ret': 'success',
+                                        'ch': {'match_epg_name': hit['name'], 'group_name': group},
+                                        'msg': f'"{hit["name"]}"에 연결했습니다.'})
                     return jsonify({'ret': 'warning', 'msg': f'"{for_epg_name}"을 EPG에서 찾지 못했습니다.'})
                 store.set_epg(channel_id, entry['id'], entry['name'])
                 group = channel.get('manual_group_name') or channel.get('group_name') or ''
