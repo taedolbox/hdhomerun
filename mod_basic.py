@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import json
 import re
+import unicodedata
 import threading
 import time
 from datetime import datetime
@@ -459,7 +460,7 @@ class ModuleBasic(PluginModuleBase):
                     'id': ch['channel_id'],
                     'scan_vid': scan_vid,
                     'scan_name': ch['name'],
-                    'for_epg_name': ch.get('epg_channel_name') or '',
+                    'for_epg_name': ch.get('epg_channel_name') or ch.get('name', ''),
                     'match_epg_name': ch.get('epg_channel_name') or '',
                     'group_name': ch.get('manual_group_name') or ch.get('group_name') or '',
                     'use': bool(ch.get('selected')),
@@ -508,12 +509,20 @@ class ModuleBasic(PluginModuleBase):
                 if not epg:
                     return jsonify({'ret': 'warning', 'msg': '먼저 채널 탭에서 EPG를 불러오세요.'})
                 entries = epg.get('channels', [])
+                def _epg_key(s):
+                    s = unicodedata.normalize('NFKC', str(s or '')).strip()
+                    return re.sub(r'[\s\-_./()\[\]{}]+', '', s.upper())
                 entry = None
                 if for_epg_name:
                     lowered = for_epg_name.casefold()
-                    entry = next((e for e in entries if e['id'] == for_epg_name or
+                    norm = _epg_key(for_epg_name)
+                    entry = next((e for e in entries if
+                                  e['id'] == for_epg_name or
                                   e.get('name', '').casefold() == lowered or
-                                  any(str(n or '').casefold() == lowered for n in e.get('names', []))), None)
+                                  any(str(n or '').casefold() == lowered for n in e.get('names', [])) or
+                                  (norm and _epg_key(e.get('name', '')) == norm) or
+                                  (norm and any(_epg_key(str(n or '')) == norm for n in e.get('names', [])))),
+                                 None)
                 if entry is None:
                     return jsonify({'ret': 'warning', 'msg': f'"{for_epg_name}"을 EPG에서 찾지 못했습니다.'})
                 store.set_epg(channel_id, entry['id'], entry['name'])
