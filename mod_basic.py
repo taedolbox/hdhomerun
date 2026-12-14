@@ -489,13 +489,25 @@ class ModuleBasic(PluginModuleBase):
             if command == 'auto_epg_match':
                 saved_url = (P.ModelSetting.get('basic_epg_url') or '').strip()
                 data = EPGCache().snapshot(saved_url)
-                if not data:
-                    return jsonify({'ret': 'warning', 'msg': '먼저 채널 탭에서 EPG를 불러오세요.'})
-                order = parse_provider_order(P.ModelSetting.get('basic_epg_provider_priority'))
-                identities = store.group_rules()['rules'].get('_channel_ids')
                 channels = [c for c in store.list_channels() if c['device_id'] == device_id]
-                matches = match_epg(channels, data['channels'], order,
-                                    catalog_identity=(lambda name: channel_identity(name, identities)) if identities else None)
+                matches = {}
+                if data:
+                    order = parse_provider_order(P.ModelSetting.get('basic_epg_provider_priority'))
+                    identities = store.group_rules()['rules'].get('_channel_ids')
+                    matches = match_epg(channels, data['channels'], order,
+                                        catalog_identity=(lambda name: channel_identity(name, identities)) if identities else None)
+                try:
+                    from epg.model_channel import ModelEpgChannel
+                    for ch in channels:
+                        if ch['channel_id'] in matches or ch.get('epg_channel_id'):
+                            continue
+                        epg_ch = ModelEpgChannel.get_by_prefer(ch['name'])
+                        if epg_ch:
+                            matches[ch['channel_id']] = {'id': epg_ch.name, 'name': epg_ch.name}
+                except Exception:
+                    pass
+                if not matches:
+                    return jsonify({'ret': 'warning', 'msg': 'EPG에서 매칭할 채널을 찾지 못했습니다.'})
                 count = store.apply_epg_matches(matches)
                 return jsonify({'ret': 'success', 'msg': f'{count}개를 EPG에 연결했습니다.'})
 
@@ -524,6 +536,17 @@ class ModuleBasic(PluginModuleBase):
                                   (norm and any(_epg_key(str(n or '')) == norm for n in e.get('names', [])))),
                                  None)
                 if entry is None:
+                    try:
+                        from epg.model_channel import ModelEpgChannel
+                        epg_ch = ModelEpgChannel.get_by_prefer(for_epg_name)
+                        if epg_ch:
+                            store.set_epg(channel_id, epg_ch.name, epg_ch.name)
+                            group = epg_ch.category or channel.get('manual_group_name') or channel.get('group_name') or ''
+                            return jsonify({'ret': 'success',
+                                            'ch': {'match_epg_name': epg_ch.name, 'group_name': group},
+                                            'msg': f'"{epg_ch.name}"에 연결했습니다.'})
+                    except Exception:
+                        pass
                     return jsonify({'ret': 'warning', 'msg': f'"{for_epg_name}"을 EPG에서 찾지 못했습니다.'})
                 store.set_epg(channel_id, entry['id'], entry['name'])
                 group = channel.get('manual_group_name') or channel.get('group_name') or ''
