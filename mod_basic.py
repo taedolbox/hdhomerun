@@ -371,7 +371,7 @@ class ModuleBasic(PluginModuleBase):
         try:
             if sub == 'preview':
                 if not req.args.get('i'):
-                    return redirect(f'/{P.package_name}/basic/channel')
+                    return redirect(f'/{P.package_name}/basic/device')
                 if _PRESET_SCAN_RUNNER.status()['running']:
                     return Response('스캔이 끝난 뒤 미리보기를 실행하세요. 진행 중인 스캔은 중단하지 않았습니다.', status=409, mimetype='text/plain')
                 channel = preview_channel(_store(), req.args.get('i'), P.ModelSetting.get('basic_hdhomerun_device_id'))
@@ -392,9 +392,7 @@ class ModuleBasic(PluginModuleBase):
                     epg_channels=EPGCache().snapshot((P.ModelSetting.get('basic_epg_url') or '').strip()).get('channels', [])), mimetype='text/html',
                     headers={'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer'})
             sub = sub or 'device'
-            if sub not in {'device', 'channel', 'preset', 'playback', 'api', 'diagnostics'}:
-                sub = 'device'
-            if sub == 'channel':
+            if sub == 'hchannel':
                 arg = {
                     'ddns': '',
                     'apikey': '',
@@ -403,7 +401,7 @@ class ModuleBasic(PluginModuleBase):
                     'page_sub': sub,
                 }
                 return render_template(f'{P.package_name}_{self.name}_channel.html', arg=arg)
-            if sub == 'api':
+            if sub == 'hapi':
                 arg = {
                     'm3u': _api_url(f'/{P.package_name}/api/m3u'),
                     'm3u_trans': _api_url(f'/{P.package_name}/api/m3u_trans'),
@@ -414,6 +412,8 @@ class ModuleBasic(PluginModuleBase):
                     'page_sub': sub,
                 }
                 return render_template(f'{P.package_name}_{self.name}_api.html', arg=arg)
+            if sub not in {'device', 'preset', 'playback', 'diagnostics'}:
+                sub = 'device'
             return render_template(
                 f'{P.package_name}_{self.name}_setting.html',
                 **self._menu_arg(sub),
