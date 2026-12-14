@@ -1,23 +1,24 @@
 {% extends "base.html" %}
 {% block content %}
 
-{{ macros.m_button_group([['m3u_make_btn', 'M3U 새로고침']])}}
 {{ macros.m_row_start('5') }}
 {{ macros.m_row_end() }}
 
 <form id='setting' name='setting'>
 <div>
-  {{ macros.info_text_go_buttons('m3u', 'M3U', [['m3u_make_btn','새로고침']], value=arg['m3u'], desc=['HDHomerun(taedolbox) 채널에 대한 M3U']) }}
-  {{ macros.info_text_go('m3u_trans', 'M3U 트랜스코딩', value=arg['m3u_trans'], desc=['HDHomerun(taedolbox) 채널에 대한 M3U. 트랜스코딩']) }}
-  {{ macros.info_text_go('xmltv', 'XMLTV', value=arg['xmltv'], desc=['HDHomerun(taedolbox) EPG']) }}
+  {{ macros.info_text_go_buttons('m3u', 'M3U', [['m3u_make_btn','새로고침']], value=arg['m3u'], desc=['HDHomerun 채널에 대한 M3U']) }}
+  {{ macros.info_text_go('m3u_trans', 'M3U 트랜스코딩', value=arg['m3u_trans'], desc=['HDHomerun 채널에 대한 M3U. 트랜스코딩']) }}
+  {{ macros.info_text_go('xmltv', 'XMLTV', value=arg['xmltv'], desc=['HDHomerun EPG']) }}
   {{ macros.info_text_go('proxy', 'PLEX DVR', value=arg['proxy'], desc=['PLEX DVR']) }}
 </div>
 </form>
 
-<script>
+<script type="text/javascript">
+
 $("body").on('click', '#m3u_make_btn', function(e){
   e.preventDefault();
   globalSendCommand('m3u_make');
 });
-</script>
+
+</script>    
 {% endblock %}
