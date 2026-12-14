@@ -4,6 +4,26 @@
 
 FF(FlaskFarm)에서 HDHomeRun 채널을 직접 읽고, Shyni 라이브 TV에 넣을 M3U/HLS 주소를 제공하는 플러그인입니다.
 
+## 0.7.6-taedolbox.1 · 공식 플러그인 주소 호환 · 채널 필터
+
+공식 `hdhomerun` 플러그인을 지워도 Kodi·Plex·Shyni 에서 쓰던 주소를 그대로 쓸 수 있도록 호환 엔드포인트를 추가했습니다.
+
+- `/api/m3u` — 원본 유지(트랜스코딩 없음), 예전 `m3u` 와 같은 역할
+- `/api/m3u_trans` — 트랜스코딩, 예전 `m3u_trans` 와 같은 역할
+- `/api/xmltv` — M3U 에 포함된 채널만 담은 XMLTV (기존 `epg_shyni.xml` 과 동일)
+- `/proxy/discover.json`, `/proxy/lineup_status.json`, `/proxy/lineup.json` — Plex DVR 튜너 등록용
+  (장비의 실제 스트림 주소가 있는 **장비 제공 lineup** 채널만 포함합니다. 주파수 프리셋으로만 찾은 채널은 HLS 전용이라 Plex DVR 목록에 넣지 않습니다.)
+- **장비 / 채널** 목록에 보기 필터 추가: `전체 / 사용 중 / 중단 / 사용 중 · EPG 미연결`
+
+> 패키지 이름이 `hdhomerun_ff` 이므로 주소 앞부분은 `/hdhomerun_ff/...` 입니다. 기존 `/hdhomerun/...` 주소를 이 값으로 한 번 바꾸면 됩니다.
+
+공식 플러그인의 채널 선택을 그대로 가져오려면 `tools/import_official_channels.py` 를 사용하세요.
+
+```bash
+docker exec -it ff python3 /data/plugins/hdhomerun_ff/tools/import_official_channels.py
+docker exec -it ff python3 /data/plugins/hdhomerun_ff/tools/import_official_channels.py --apply
+```
+
 ## 0.7.5-taedolbox.4 · EPG 캐시 자동 갱신
 
 **장비 / 채널** 화면을 열 때 저장된 EPG가 10분 이상 지나 있으면 백그라운드에서 조용히 다시 받습니다. EPG 플러그인에서 편성표를 다시 만든 뒤 **EPG 불러오기**를 직접 누르지 않아도, 화면을 새로 고치면 새 편성이 표시됩니다. 재생 시 자동 갱신(6시간)은 그대로이며, 실패하면 10분 뒤에 다시 시도합니다.

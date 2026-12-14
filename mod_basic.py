@@ -154,6 +154,11 @@ def _output_profile():
     return normalise_output_profile(P.ModelSetting.get('basic_hls_output_profile') or 'mobile_cpu')
 
 
+def _transcode_profile():
+    """Profile used by the upstream-style /api/m3u_trans address."""
+    return normalise_output_profile(P.ModelSetting.get('basic_m3u_trans_profile') or 'mobile_cpu')
+
+
 def _playlist_channels():
     source = P.ModelSetting.get('basic_hdhomerun_playlist_source') or 'scan'
     return [c for c in _store().playback_channels()
@@ -247,6 +252,7 @@ class ModuleBasic(PluginModuleBase):
         'basic_epg_url': '',
         'basic_epg_provider_priority': '',
         'basic_hls_output_profile': 'mobile_cpu',
+        'basic_m3u_trans_profile': 'mobile_cpu',
         'basic_hls_idle_timeout': '60',
         'basic_vaapi_driver': 'auto',
         'basic_startup_buffer_version': '',
@@ -338,6 +344,8 @@ class ModuleBasic(PluginModuleBase):
             'epg_api_url': _api_url(f'/{P.package_name}/api/{_SHYNI_EPG_ENDPOINT}') if epg else '',
             'channel_groups': channel_groups,
             'selected_channel_count': sum(channel['selected'] for channel in channels),
+            'epg_missing_count': sum(1 for channel in channels
+                                     if channel['selected'] and not channel['epg_channel_id']),
             'learned_mux_count': len(_store().learned_preset(settings.get('basic_hdhomerun_device_id') or '')['muxes']),
             'scan_export_url': _api_url(f'/{P.package_name}/api/scan_preset.json'),
             'channel_summary': _store().summary(),
@@ -351,6 +359,8 @@ class ModuleBasic(PluginModuleBase):
             'm3u_vaapi_url': _api_url(f'/{P.package_name}/api/m3u_shyni_vaapi'),
             'm3u_nvenc_url': _api_url(f'/{P.package_name}/api/m3u_shyni_nvenc'),
             'm3u_default_url': _api_url(f'/{P.package_name}/api/m3u_shyni'),
+            'm3u_url': _api_url(f'/{P.package_name}/api/m3u'),
+            'm3u_trans_url': _api_url(f'/{P.package_name}/api/m3u_trans'),
         }
 
     def process_menu(self, sub, req):
@@ -738,13 +748,13 @@ class ModuleBasic(PluginModuleBase):
 
     def process_api(self, sub, req):
         try:
-            if sub in {'epg.xml', _SHYNI_EPG_ENDPOINT}:
+            if sub in {'epg.xml', 'xmltv', _SHYNI_EPG_ENDPOINT}:
                 url = (P.ModelSetting.get('basic_epg_url') or '').strip()
                 if not url:
                     return Response('EPG 주소를 먼저 설정하세요.', status=404, mimetype='text/plain')
                 cache = EPGCache()
                 data = cache.for_playback(url)
-                if sub == _SHYNI_EPG_ENDPOINT:
+                if sub in {_SHYNI_EPG_ENDPOINT, 'xmltv'}:
                     mapped_ids = {channel.get('epg_channel_id') for channel in _playlist_channels()}
                     channel_ids = {entry['id'] for entry in data['channels'] if entry['id'] in mapped_ids}
                     source = cache.file_path(data).open('rb') if channel_ids else None
@@ -765,7 +775,8 @@ class ModuleBasic(PluginModuleBase):
                     return Response('아직 수신 주파수가 없습니다.', status=404)
                 return Response(dump_preset(preset), mimetype='application/json', headers={
                     'Content-Disposition':'attachment; filename=hdhomerun-learned.json'})
-            if sub in {'m3u_shyni', 'm3u_shyni_copy', 'm3u_shyni_mobile', 'm3u_shyni_vaapi', 'm3u_shyni_nvenc'}:
+            if sub in {'m3u_shyni', 'm3u_shyni_copy', 'm3u_shyni_mobile', 'm3u_shyni_vaapi', 'm3u_shyni_nvenc',
+                       'm3u', 'm3u_trans'}:
                 profile = _output_profile()
                 channels = _playlist_channels()
                 overrides = None
@@ -780,6 +791,11 @@ class ModuleBasic(PluginModuleBase):
                     profile = 'mobile_vaapi'
                 elif sub == 'm3u_shyni_nvenc':
                     profile = 'mobile_nvenc'
+                elif sub == 'm3u':
+                    # Upstream /api/m3u served the untranscoded stream.
+                    profile = 'copy'
+                elif sub == 'm3u_trans':
+                    profile = _transcode_profile()
                 if profile == 'mobile_nvenc' and overrides is None:
                     support = nvenc.probe()
                     if not support['available']:
