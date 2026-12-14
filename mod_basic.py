@@ -386,15 +386,15 @@ class ModuleBasic(PluginModuleBase):
             'output_profile_labels': OUTPUT_PROFILE_LABELS,
             'group_profiles': group_profiles,
             'profile_group_names': list(dict.fromkeys([*(c['group_name'] for c in channels), *group_profiles, *GROUP_ORDER])),
-            'm3u_copy_url': _api_url(f'/{P.package_name}/api/m3u_shyni_copy'),
-            'm3u_mobile_url': _api_url(f'/{P.package_name}/api/m3u_shyni_mobile'),
-            'm3u_vaapi_url': _api_url(f'/{P.package_name}/api/m3u_shyni_vaapi'),
-            'm3u_nvenc_url': _api_url(f'/{P.package_name}/api/m3u_shyni_nvenc'),
-            'm3u_default_url': _api_url(f'/{P.package_name}/api/m3u_shyni'),
-            'm3u_url': _api_url(f'/{P.package_name}/api/m3u'),
-            'm3u_trans_url': _api_url(f'/{P.package_name}/api/m3u_trans'),
-            'xmltv_url': _api_url(f'/{P.package_name}/api/xmltv'),
-            'plex_proxy_url': _api_url(f'/{P.package_name}/proxy/discover.json'),
+            'm3u_copy_url': _api_url('/hdhomerun/api/m3u_shyni_copy'),
+            'm3u_mobile_url': _api_url('/hdhomerun/api/m3u_shyni_mobile'),
+            'm3u_vaapi_url': _api_url('/hdhomerun/api/m3u_shyni_vaapi'),
+            'm3u_nvenc_url': _api_url('/hdhomerun/api/m3u_shyni_nvenc'),
+            'm3u_default_url': _api_url('/hdhomerun/api/m3u_shyni'),
+            'm3u_url': _api_url('/hdhomerun/api/m3u'),
+            'm3u_trans_url': _api_url('/hdhomerun/api/m3u_trans'),
+            'xmltv_url': _api_url('/hdhomerun/api/xmltv'),
+            'plex_proxy_url': _api_url('/hdhomerun/proxy/discover.json'),
         }
 
     def process_menu(self, sub, req):
@@ -433,10 +433,10 @@ class ModuleBasic(PluginModuleBase):
                 return render_template(f'{P.package_name}_{self.name}_channel.html', arg=arg)
             if sub == 'hapi':
                 arg = {
-                    'm3u': _api_url(f'/{P.package_name}/api/m3u'),
-                    'm3u_trans': _api_url(f'/{P.package_name}/api/m3u_trans'),
-                    'xmltv': _api_url(f'/{P.package_name}/api/xmltv'),
-                    'proxy': _api_url(f'/{P.package_name}/proxy/discover.json'),
+                    'm3u': _api_url('/hdhomerun/api/m3u'),
+                    'm3u_trans': _api_url('/hdhomerun/api/m3u_trans'),
+                    'xmltv': _api_url('/hdhomerun/api/xmltv'),
+                    'proxy': _api_url('/hdhomerun/proxy/discover.json'),
                     'package_name': P.package_name,
                     'ajax_sub': self.name,
                     'page_sub': sub,

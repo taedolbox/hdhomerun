@@ -8,9 +8,35 @@ the channel list from this plugin's own database.
 """
 from __future__ import annotations
 
-from flask import jsonify, request
+from flask import jsonify, redirect, request
 
 from .setup import P, logger
+
+_COMPAT_PREFIX = '/hdhomerun'
+_OWN_PREFIX = '/hdhomerun_ff'
+
+
+def _register_compat_routes():
+    try:
+        from framework import F as _F
+
+        @_F.app.route(f'{_COMPAT_PREFIX}/api/<path:sub>', methods=['GET', 'POST', 'HEAD'])
+        def _hdhomerun_compat_api(sub):
+            qs = request.query_string.decode()
+            loc = f'{_OWN_PREFIX}/api/{sub}' + (f'?{qs}' if qs else '')
+            return redirect(loc, code=307)
+
+        @_F.app.route(f'{_COMPAT_PREFIX}/proxy/<sub>', methods=['GET', 'POST'])
+        def _hdhomerun_compat_proxy(sub):
+            qs = request.query_string.decode()
+            loc = f'{_OWN_PREFIX}/proxy/{sub}' + (f'?{qs}' if qs else '')
+            return redirect(loc, code=307)
+
+    except Exception as _e:
+        logger.warning('[hdhomerun_ff] compat routes not registered: %s', _e)
+
+
+_register_compat_routes()
 
 
 def _setting(key, default=''):
@@ -72,8 +98,8 @@ def proxy(sub):
                 'FirmwareVersion': '20190621',
                 'DeviceID': _device_id(),
                 'DeviceAuth': 'taedolbox-hdhomerun-ff',
-                'BaseURL': f'{base}/{P.package_name}/proxy',
-                'LineupURL': f'{base}/{P.package_name}/proxy/lineup.json',
+                'BaseURL': f'{base}/hdhomerun/proxy',
+                'LineupURL': f'{base}/hdhomerun/proxy/lineup.json',
                 'TunerCount': _tuner_count(),
             })
         if sub == 'lineup_status.json':
