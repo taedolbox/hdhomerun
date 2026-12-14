@@ -29,7 +29,7 @@ from .device_config import tuner_budget, discovery_summary, broadcast_counts, us
 from .transcode_config import DEFAULTS as TRANSCODE_DEFAULTS, PRESETS, validate_options
 from .setup import P, logger
 from .task import snapshot_channel_rows
-from .channel_groups import GROUP_ORDER, channel_identity, fetch_rules as fetch_group_rules
+from .channel_groups import GROUP_ORDER, channel_identity, group_sort_key, fetch_rules as fetch_group_rules
 from .channel_management import is_encrypted, preview_channel, preview_profile
 from .epg import (EPGCache, current_programmes, exact_matches as match_epg, filtered_xmltv,
                   parse_provider_order, validate_url as validate_epg_url)
@@ -306,6 +306,7 @@ class ModuleBasic(PluginModuleBase):
     def _menu_arg(self, sub):
         settings = P.ModelSetting.to_dict()
         channels = [c for c in _store().list_channels() if c['device_id']==settings.get('basic_hdhomerun_device_id')]
+        channels.sort(key=group_sort_key)
         group_profiles = _store().group_profiles()
         channel_groups = {}
         for channel in channels:
