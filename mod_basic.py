@@ -1184,9 +1184,9 @@ class ModuleBasic(PluginModuleBase):
                 )
                 return Response(
                     text,
-                    mimetype='audio/x-mpegurl',
+                    mimetype='text/plain',
                     headers={
-                        'Content-Disposition': f'inline; filename=hdhomerun_shyni_{"default" if overrides is not None else profile}.m3u',
+                        'Content-Disposition': f'inline; filename=hdhomerun_{"default" if overrides is not None else profile}.m3u',
                         'Cache-Control': 'no-store',
                     },
                 )
