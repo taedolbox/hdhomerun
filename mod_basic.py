@@ -346,6 +346,7 @@ class ModuleBasic(PluginModuleBase):
             'selected_channel_count': sum(channel['selected'] for channel in channels),
             'epg_missing_count': sum(1 for channel in channels
                                      if channel['selected'] and not channel['epg_channel_id']),
+            'excluded_channel_count': sum(1 for channel in channels if channel.get('excluded_reason')),
             'learned_mux_count': len(_store().learned_preset(settings.get('basic_hdhomerun_device_id') or '')['muxes']),
             'scan_export_url': _api_url(f'/{P.package_name}/api/scan_preset.json'),
             'channel_summary': _store().summary(),
@@ -361,6 +362,8 @@ class ModuleBasic(PluginModuleBase):
             'm3u_default_url': _api_url(f'/{P.package_name}/api/m3u_shyni'),
             'm3u_url': _api_url(f'/{P.package_name}/api/m3u'),
             'm3u_trans_url': _api_url(f'/{P.package_name}/api/m3u_trans'),
+            'xmltv_url': _api_url(f'/{P.package_name}/api/xmltv'),
+            'plex_proxy_url': _api_url(f'/{P.package_name}/proxy/discover.json'),
         }
 
     def process_menu(self, sub, req):

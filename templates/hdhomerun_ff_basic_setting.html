@@ -234,7 +234,9 @@
         <div><strong>Shyni 기본 M3U:</strong> <code>{{ m3u_default_url }}</code></div>
         <div class="mt-2"><strong>호환 M3U · 원본 유지 (트랜스코딩 없음):</strong> <code>{{ m3u_url }}</code></div>
         <div class="mt-1"><strong>호환 M3U · 트랜스코딩:</strong> <code>{{ m3u_trans_url }}</code></div>
-        <small class="form-text text-muted">기존 HDHomerun 플러그인의 <code>/api/m3u</code>, <code>/api/m3u_trans</code> 와 같은 역할입니다. Kodi·Plex 등에 등록해 둔 주소를 위 값으로 바꾸면 같은 형식(M3U + XMLTV)으로 계속 사용할 수 있습니다.</small>
+        <div class="mt-1"><strong>호환 XMLTV:</strong> <code>{{ xmltv_url }}</code></div>
+        <div class="mt-1"><strong>PLEX DVR:</strong> <code>{{ plex_proxy_url }}</code></div>
+        <small class="form-text text-muted">기존 HDHomerun 플러그인의 <code>/api/m3u</code>, <code>/api/m3u_trans</code>, <code>/api/xmltv</code>, <code>/proxy</code> 와 같은 역할입니다. Kodi·Plex 등에 등록해 둔 주소를 위 값으로 바꾸면 같은 형식(M3U + XMLTV)으로 계속 사용할 수 있습니다. Plex DVR 은 <code>discover.json</code> 주소를 그대로 등록하면 됩니다.</small>
         {% if epg_api_url %}
         <label class="mt-2 mb-1 font-weight-bold" for="hdhr_shyni_epg_url">Shyni XMLTV EPG</label>
         <div class="input-group">
@@ -301,9 +303,11 @@
           <button type="button" class="btn btn-sm btn-outline-primary hdhr-channel-filter" data-filter="use" aria-pressed="false">사용 중 <span class="badge badge-light" id="hdhr_filter_count_use">{{ selected_channel_count }}</span></button>
           <button type="button" class="btn btn-sm btn-outline-primary hdhr-channel-filter" data-filter="unused" aria-pressed="false">중단 <span class="badge badge-light" id="hdhr_filter_count_unused">{{ channels|length - selected_channel_count }}</span></button>
           <button type="button" class="btn btn-sm btn-outline-primary hdhr-channel-filter" data-filter="noepg" aria-pressed="false">사용 중 · EPG 미연결 <span class="badge badge-light" id="hdhr_filter_count_noepg">{{ epg_missing_count }}</span></button>
+          <button type="button" class="btn btn-sm btn-outline-primary hdhr-channel-filter" data-filter="excluded" aria-pressed="false">목록 제외 <span class="badge badge-light" id="hdhr_filter_count_excluded">{{ excluded_channel_count }}</span></button>
         </div>
         <span class="small text-muted ml-2" id="hdhr_filter_status" role="status" aria-live="polite"></span>
       </div>
+      <p class="small text-muted mb-2">Kodi·Shyni 목록에는 <strong>사용 체크한 채널 중 재생 가능한 채널만</strong> 나옵니다. 암호화·제어 서비스·데이터 없음·이름 미수신 채널은 체크해도 목록에 나오지 않습니다. 이름 미수신 채널은 <strong>설정</strong>에서 이름을 저장하면 사용할 수 있습니다.</p>
       <div id="hdhr_programme_status" class="small text-muted mb-2" role="status" hidden></div>
       <datalist id="hdhr_group_names">{% for group in group_names %}<option value="{{ group }}">{% endfor %}</datalist>
       <datalist id="hdhr_epg_channels">{% for entry in epg_channels %}<option value="{{ entry.id }}" label="{{ entry.name }}">{{ entry.name }}</option>{% endfor %}</datalist>
@@ -321,10 +325,10 @@
           {% set panel_id = 'hdhr_channel_panel_' ~ group_index ~ '_' ~ loop.index %}
           {% set flags = channel.raw_data.get('flags', []) %}
           {% set show_programme = channel.epg_channel_id and not channel.encrypted and 'control' not in flags and 'no data' not in flags %}
-          <li class="hdhr-channel-row" data-group-name="{{ channel.group_name }}" data-selected="{{ '1' if channel.selected else '0' }}" data-epg="{{ '1' if channel.epg_channel_id else '0' }}">
+          <li class="hdhr-channel-row" data-group-name="{{ channel.group_name }}" data-selected="{{ '1' if channel.selected else '0' }}" data-epg="{{ '1' if channel.epg_channel_id else '0' }}" data-excluded="{{ '1' if channel.excluded_reason else '0' }}">
             <div class="hdhr-channel-line">
               <label class="hdhr-channel-selection">
-                <input type="checkbox" class="hdhr-channel-selected" data-channel-id="{{ channel.channel_id }}" data-count-usable="{{ '1' if channel.channel_id in usable_channel_ids|default([]) else '0' }}" aria-label="{{ channel.name }} 사용" {% if channel.selected %}checked{% endif %}>
+                <input type="checkbox" class="hdhr-channel-selected" data-channel-id="{{ channel.channel_id }}" data-count-usable="{{ '1' if channel.channel_id in usable_channel_ids|default([]) else '0' }}" aria-label="{{ channel.name }} 사용" {% if channel.selected %}checked{% endif %} {% if channel.excluded_reason %}title="{{ channel.excluded_reason }} 채널은 Kodi·Shyni 목록에 나오지 않습니다."{% endif %}>
                 <span>{{ channel.guide_number or '–' }}</span>
               </label>
               <div class="hdhr-channel-main">
@@ -332,7 +336,7 @@
                   <img class="hdhr-channel-logo {% if not channel.logo_url %}d-none{% endif %}" {% if channel.logo_url %}src="{{ channel.logo_url }}"{% endif %} alt="" loading="lazy" referrerpolicy="no-referrer">
                 </span>
                 <div class="hdhr-channel-content">
-                  <div class="hdhr-channel-display-name">{% if not channel.name_override and not channel.epg_channel_id and channel.raw_data.get('source') == 'preset_scan' and channel.name.startswith('Program ') %}이름 미수신 (서비스 {{ channel.raw_data.get('program_number') }}){% elif not channel.name_override and not channel.epg_channel_id and channel.raw_data.get('name_missing') %}이름 미수신 (채널 {{ channel.guide_number }}){% else %}{{ channel.name }}{% endif %}</div>
+                  <div class="hdhr-channel-display-name">{% if not channel.name_override and not channel.epg_channel_id and channel.raw_data.get('source') == 'preset_scan' and channel.name.startswith('Program ') %}이름 미수신 (서비스 {{ channel.raw_data.get('program_number') }}){% elif not channel.name_override and not channel.epg_channel_id and channel.raw_data.get('name_missing') %}이름 미수신 (채널 {{ channel.guide_number }}){% else %}{{ channel.name }}{% endif %}{% if channel.excluded_reason %} <span class="badge badge-warning" title="Kodi·Shyni 목록에 나오지 않습니다">목록 제외 · {{ channel.excluded_reason }}</span>{% endif %}</div>
                   <div class="hdhr-channel-programme small text-muted" {% if show_programme %}data-epg-id="{{ channel.epg_channel_id }}"{% endif %}>
                     <span class="hdhr-channel-programme-title">{% if channel.encrypted %}암호화{% elif 'control' in flags %}제어 서비스{% elif 'no data' in flags %}데이터 없음{% elif channel.epg_channel_id %}편성 확인 중{% else %}EPG 미연결{% endif %}</span>
                     <span class="hdhr-channel-programme-time text-muted"></span>
@@ -766,10 +770,12 @@
     var noepg=$('.hdhr-channel-row').filter(function(){
       return $(this).attr('data-selected')==='1' && $(this).attr('data-epg')!=='1';
     }).length;
+    var excluded=$('.hdhr-channel-row[data-excluded="1"]').length;
     $('#hdhr_filter_count_all').text(total);
     $('#hdhr_filter_count_use').text(used);
     $('#hdhr_filter_count_unused').text(total-used);
     $('#hdhr_filter_count_noepg').text(noepg);
+    $('#hdhr_filter_count_excluded').text(excluded);
     $('#hdhr_channel_selection_count').text(used+'개 사용 선택');
     $('#hdhr_count_selected').text($('.hdhr-channel-selected[data-count-usable="1"]:checked').length);
   }
@@ -780,10 +786,12 @@
       var row=$(this);
       var used=row.attr('data-selected')==='1';
       var epg=row.attr('data-epg')==='1';
+      var excluded=row.attr('data-excluded')==='1';
       var show=mode==='all'
         || (mode==='use' && used)
         || (mode==='unused' && !used)
-        || (mode==='noepg' && used && !epg);
+        || (mode==='noepg' && used && !epg)
+        || (mode==='excluded' && excluded);
       row.toggleClass('d-none',!show);
       if(show) visible++;
     });

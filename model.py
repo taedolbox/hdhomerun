@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime
@@ -18,11 +17,11 @@ from typing import Any, Iterable
 try:
     from .channel_groups import effective_group, effective_logo, logo_url
     from .playlist import validate_profile_override
-    from .channel_management import is_encrypted
+    from .channel_management import exclusion_reason, has_channel_name, is_encrypted
 except ImportError:
     from channel_groups import effective_group, effective_logo, logo_url
     from playlist import validate_profile_override
-    from channel_management import is_encrypted
+    from channel_management import exclusion_reason, has_channel_name, is_encrypted
 
 
 def default_db_path() -> str:
@@ -31,13 +30,6 @@ def default_db_path() -> str:
 
 def now_str() -> str:
     return datetime.now().strftime('%Y-%m-%d %H:%M:%S')
-
-
-def has_channel_name(name: str) -> bool:
-    """Distinguish broadcast names from scanner/device placeholders."""
-    name = str(name or '').strip()
-    return bool(name and name.lower() not in {'0', 'unknown', '(encrypted)', '(control)', '(no data)'}
-                and not re.fullmatch(r'Program\s+\d+', name, re.IGNORECASE))
 
 
 class ChannelStore:
@@ -272,17 +264,22 @@ class ChannelStore:
                 'muxes': [{'frequency_hz': f, 'modulation': m} for f,m in sorted(pairs)]}
 
     def playback_channels(self) -> list[dict[str, Any]]:
-        """Selected raw services are tuned on demand, not assigned a stale URL."""
+        """Channels that may appear in M3U/XMLTV.
+
+        The channel tab's '사용' checkbox is the only switch. Encrypted and
+        unnamed rows are always dropped, so a checked placeholder can never
+        leak into Kodi/Shyni.
+        """
         result = []
         for channel in self.list_channels():
             raw = channel['raw_data']
-            if is_encrypted(channel):
-                continue
             if raw.get('source') == 'preset_scan':
-                if not channel['selected'] or set(raw.get('flags', [])) & {'control','no data','encrypted'}:
+                if not channel['selected']:
                     continue
                 channel['enabled'] = True
             elif not channel['enabled']:
+                continue
+            if channel.get('excluded_reason'):
                 continue
             result.append(channel)
         return result
@@ -324,6 +321,7 @@ class ChannelStore:
         item['group_name'] = item['manual_group_name'] or group
         item['logo_url'] = (effective_logo(item['broadcast_name'], item['logo_override'], item['logo_url'], rules)
                             or effective_logo(item['name'], item['logo_override'], item['logo_url'], rules))
+        item['excluded_reason'] = exclusion_reason(item)
         return item
 
     def group_rules(self) -> dict[str, Any]:

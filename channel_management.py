@@ -1,4 +1,6 @@
 """Channel management rules shared by the admin preview and local store."""
+import re
+
 try:
     from .playlist import resolve_output_profile
 except ImportError:
@@ -8,6 +10,37 @@ except ImportError:
 def is_encrypted(channel):
     flags = channel.get('raw_data', {}).get('flags', [])
     return isinstance(flags, (list, tuple, set)) and 'encrypted' in flags
+
+
+def has_channel_name(name):
+    """Distinguish broadcast names from scanner/device placeholders."""
+    name = str(name or '').strip()
+    return bool(name and name.lower() not in {'0', 'unknown', '(encrypted)', '(control)', '(no data)'}
+                and not re.fullmatch(r'Program\s+\d+', name, re.IGNORECASE))
+
+
+def exclusion_reason(channel):
+    """Why a channel must stay out of M3U/XMLTV, or '' when it can be used.
+
+    The channel tab shows this reason, the playlist builder uses it as the
+    single gate, so a checked channel that cannot play is never published.
+    """
+    raw = channel.get('raw_data') or {}
+    flags = raw.get('flags') or []
+    if is_encrypted(channel):
+        return '암호화'
+    if 'control' in flags:
+        return '제어 서비스'
+    if 'no data' in flags:
+        return '데이터 없음'
+    if str(channel.get('name_override') or '').strip():
+        return ''
+    if raw.get('name_missing'):
+        return '이름 미수신'
+    name = str(channel.get('broadcast_name') or channel.get('name') or '')
+    if not has_channel_name(name):
+        return '이름 미수신'
+    return ''
 
 
 def preview_channel(store, channel_id, device_id):
