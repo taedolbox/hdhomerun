@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """FF routes for the HDHomeRun-direct live TV plugin."""
 from __future__ import annotations
 
@@ -99,9 +99,9 @@ def _refresh_epg_if_stale(url, max_age=EPG_REFRESH_MAX_AGE, retry_after=EPG_REFR
         def run():
             try:
                 cache.refresh(url)
-                logger.info('[hdhomerun_ff] EPG 캐시를 자동으로 갱신했습니다.')
+                logger.info('[hdhomerun] EPG 캐시를 자동으로 갱신했습니다.')
             except Exception as exc:
-                logger.warning(f'[hdhomerun_ff] EPG 자동 갱신 실패: {exc}')
+                logger.warning(f'[hdhomerun] EPG 자동 갱신 실패: {exc}')
 
         _EPG_REFRESH_THREAD = threading.Thread(target=run, name='hdhomerun-ff-epg', daemon=True)
         _EPG_REFRESH_THREAD.start()
@@ -303,11 +303,11 @@ class ModuleBasic(PluginModuleBase):
                     P.ModelSetting.set('basic_transcode_delay_seconds', str(TRANSCODE_DEFAULTS['delay_seconds']))
                 P.ModelSetting.set('basic_startup_buffer_version', '1')
             _hls_options()
-            logger.info('[hdhomerun_ff] local channel store is ready')
+            logger.info('[hdhomerun] local channel store is ready')
         except Exception:
             # Do not make a failed optional initialization obscure FF's plugin
             # loader error; subsequent requests return the normal safe error.
-            logger.exception('[hdhomerun_ff] plugin initialization failed')
+            logger.exception('[hdhomerun] plugin initialization failed')
 
     def plugin_unload(self):
         """Terminate local encoders when FF unloads or reloads this plugin."""
@@ -451,7 +451,7 @@ class ModuleBasic(PluginModuleBase):
         except ValueError as exc:
             return Response(str(exc), status=400, mimetype='text/plain')
         except Exception as exc:
-            logger.exception('[hdhomerun_ff] menu failed: %s', exc)
+            logger.exception('[hdhomerun] menu failed: %s', exc)
             return Response(f'HDHomerun(taedolbox) menu error: {exc}', status=500, mimetype='text/plain')
 
     def process_command(self, command, arg1, arg2, arg3, req):
@@ -508,7 +508,7 @@ class ModuleBasic(PluginModuleBase):
                 epg = EPGCache().snapshot((P.ModelSetting.get('basic_epg_url') or '').strip())
                 if not epg:
                     return jsonify({'ret': 'warning', 'title': 'EPG 채널 목록',
-                                    'modal': '먼저 채널 탭에서 EPG 주소를 저장하고 불러오세요.\n(/hdhomerun_ff/basic/channel)'})
+                                    'modal': '먼저 채널 탭에서 EPG 주소를 저장하고 불러오세요.\n(/hdhomerun/basic/channel)'})
                 entries = epg.get('channels', [])
                 modal = '\n'.join(f"{e['id']}  —  {e['name']}" for e in entries)
                 return jsonify({'ret': 'success', 'title': f'EPG 채널 목록 ({len(entries)}개)',
@@ -658,7 +658,7 @@ class ModuleBasic(PluginModuleBase):
         except ValueError as exc:
             return jsonify({'ret': 'danger', 'msg': str(exc)})
         except Exception as exc:
-            logger.exception('[hdhomerun_ff] process_command failed: %s', exc)
+            logger.exception('[hdhomerun] process_command failed: %s', exc)
             return jsonify({'ret': 'danger', 'msg': str(exc)})
 
     def process_ajax(self, sub, req):
@@ -1114,7 +1114,7 @@ class ModuleBasic(PluginModuleBase):
         except (HDHomeRunError, HDHomeRunControlError, PresetValidationError, ValueError) as exc:
             return jsonify({'ret': 'warning', 'msg': str(exc)})
         except Exception as exc:
-            logger.exception('[hdhomerun_ff] ajax failed: %s', exc)
+            logger.exception('[hdhomerun] ajax failed: %s', exc)
             return jsonify({'ret': 'danger', 'msg': '요청 처리 중 오류가 발생했습니다.'})
 
     def process_api(self, sub, req):
@@ -1252,5 +1252,5 @@ class ModuleBasic(PluginModuleBase):
         except ValueError:
             return Response('invalid request', status=400, mimetype='text/plain')
         except Exception as exc:
-            logger.exception('[hdhomerun_ff] api failed: %s', exc)
+            logger.exception('[hdhomerun] api failed: %s', exc)
             return Response('service unavailable', status=503, mimetype='text/plain')

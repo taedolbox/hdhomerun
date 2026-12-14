@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% block content %}
 <style>
   /* FF 페이지 배경색과 동일하게 카드/헤더 배경을 투명 처리 */
@@ -183,7 +183,7 @@
             </select>
             <button type="button" class="btn btn-sm btn-outline-primary mt-2" id="hdhr_vaapi_probe_btn">VAAPI 실제 변환 검사</button>
             <div id="hdhr_vaapi_result" class="mt-2 small" role="status" aria-live="polite">{{ vaapi_status.message }}</div>
-            <small class="form-text text-muted">검사를 통과해야 VAAPI 모드를 저장·재생할 수 있습니다. 검사는 방송 튜너를 사용하지 않습니다. 전용 i965 드라이버는 /data/hdhomerun_ff/vaapi/i965에서 읽으며 이 플러그인의 VAAPI 재생에만 적용합니다.</small>
+            <small class="form-text text-muted">검사를 통과해야 VAAPI 모드를 저장·재생할 수 있습니다. 검사는 방송 튜너를 사용하지 않습니다. 전용 i965 드라이버는 /data/hdhomerun/vaapi/i965에서 읽으며 이 플러그인의 VAAPI 재생에만 적용합니다.</small>
           </div>
           <div class="border rounded p-2 mb-2">
             <strong>NVIDIA H.264/AAC · 시험 기능</strong>

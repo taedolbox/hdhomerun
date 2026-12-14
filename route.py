@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """Plex DVR compatibility endpoints.
 
 The upstream HDHomerun plugin exposes ``/proxy/discover.json``,
@@ -8,35 +8,9 @@ the channel list from this plugin's own database.
 """
 from __future__ import annotations
 
-from flask import jsonify, redirect, request
+from flask import jsonify, request
 
 from .setup import P, logger
-
-_COMPAT_PREFIX = '/hdhomerun'
-_OWN_PREFIX = '/hdhomerun_ff'
-
-
-def _register_compat_routes():
-    try:
-        from framework import F as _F
-
-        @_F.app.route(f'{_COMPAT_PREFIX}/api/<path:sub>', methods=['GET', 'POST', 'HEAD'])
-        def _hdhomerun_compat_api(sub):
-            qs = request.query_string.decode()
-            loc = f'{_OWN_PREFIX}/api/{sub}' + (f'?{qs}' if qs else '')
-            return redirect(loc, code=307)
-
-        @_F.app.route(f'{_COMPAT_PREFIX}/proxy/<sub>', methods=['GET', 'POST'])
-        def _hdhomerun_compat_proxy(sub):
-            qs = request.query_string.decode()
-            loc = f'{_OWN_PREFIX}/proxy/{sub}' + (f'?{qs}' if qs else '')
-            return redirect(loc, code=307)
-
-    except Exception as _e:
-        logger.warning('[hdhomerun_ff] compat routes not registered: %s', _e)
-
-
-_register_compat_routes()
 
 
 def _setting(key, default=''):
@@ -114,5 +88,5 @@ def proxy(sub):
             return jsonify(lineup_entries(_playlist_channels()))
         return jsonify({'error': 'not found'}), 404
     except Exception as exc:  # pragma: no cover - defensive
-        logger.exception('[hdhomerun_ff] Plex proxy failed: %s', exc)
+        logger.exception('[hdhomerun] Plex proxy failed: %s', exc)
         return jsonify({'error': 'proxy error'}), 500

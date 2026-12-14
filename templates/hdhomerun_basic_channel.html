@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% block content %}
 <div>
   <div class='form-inline input-group' style="padding-top: 0px; padding-bottom:0px; align-items: left;">
@@ -176,12 +176,12 @@ $("body").on('click', '#web_play_btn', function(e) {
 
   var popupWidth = 980;
   var leftPos = screen.width - popupWidth;
-  var target = "hdhomerun_ff_" + name + "_" + id;
+  var target = "hdhomerun_" + name + "_" + id;
   window.open('', target, "location=no, directories=no,resizable=no,status=no,toolbar=no,menubar=no,width=" + popupWidth + ", height=560, top=100, left=" + leftPos);
 
   var form = document.createElement('form');
   form.method = 'get';
-  form.action = '/hdhomerun_ff/basic/preview';
+  form.action = '/hdhomerun/basic/preview';
   form.target = target;
 
   var inp = document.createElement('input');

@@ -1,4 +1,4 @@
-"""One explicit, cancellable HDHomeRun preset-scan job per FF process."""
+﻿"""One explicit, cancellable HDHomeRun preset-scan job per FF process."""
 from __future__ import annotations
 
 import logging
@@ -156,7 +156,7 @@ class PresetScanRunner:
                 message='프리셋 스캔이 취소되었습니다.' if cancel.is_set() else str(exc),
             )
         except Exception:
-            logger.exception('[hdhomerun_ff] preset scan failed')
+            logger.exception('[hdhomerun] preset scan failed')
             self._finish(state='failed', message='프리셋 스캔 중 안전하게 완료하지 못했습니다. 로그를 확인하세요.')
 
     def shutdown(self, timeout: float = 6.0) -> None:

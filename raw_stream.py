@@ -1,4 +1,4 @@
-"""Firmware-compatible HTTP transport using a reserved tuner per HLS stream."""
+﻿"""Firmware-compatible HTTP transport using a reserved tuner per HLS stream."""
 from __future__ import annotations
 
 import logging
@@ -118,7 +118,7 @@ def probe_http_format(base_url, tuner_count, channel, mode='auto', session_facto
         session = session_factory(base_url, tuner_count, channel, extension)
         try:
             url = session.open()
-            with opener.open(Request(url, headers={'User-Agent':'hdhomerun_ff/compatibility'}), timeout=8) as response:
+            with opener.open(Request(url, headers={'User-Agent':'hdhomerun/compatibility'}), timeout=8) as response:
                 if response.status == 200 and is_mpeg_ts(response.read(188*8)):
                     return {'suffix':extension, 'attempts':attempts, 'verified':True}
                 attempts.append({'suffix':extension, 'error':'영상 TS 데이터가 아닙니다.'})

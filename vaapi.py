@@ -1,4 +1,4 @@
-"""Scoped VAAPI driver selection and a real, cached encoder preflight."""
+﻿"""Scoped VAAPI driver selection and a real, cached encoder preflight."""
 from __future__ import annotations
 
 import os
@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 DEVICE = '/dev/dri/renderD128'
-MANAGED_I965 = '/data/hdhomerun_ff/vaapi/i965'
+MANAGED_I965 = '/data/hdhomerun/vaapi/i965'
 DRIVERS = ('auto', 'i965', 'iHD')
 _lock = threading.Lock()
 _cache = {}

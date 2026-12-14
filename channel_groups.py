@@ -1,4 +1,4 @@
-"""Reuse TVH M3U's public, read-only channel-name grouping rules."""
+﻿"""Reuse TVH M3U's public, read-only channel-name grouping rules."""
 from __future__ import annotations
 
 import json
@@ -231,7 +231,7 @@ def parse_icon_catalog(payload):
 
 
 def fetch_rules():
-    api_key = os.environ.get('HDHOMERUN_FF_GROUP_APIKEY', PUBLIC_READ_APIKEY).strip()
+    api_key = os.environ.get('hdhomerun_GROUP_APIKEY', PUBLIC_READ_APIKEY).strip()
     rules = parse_rules(_download_catalog('match_rules', api_key))
     catalog = _download_catalog('db_dump', api_key)
     logos = parse_icon_catalog(catalog)

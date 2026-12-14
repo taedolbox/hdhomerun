@@ -1,7 +1,7 @@
-# -*- coding: utf-8 -*-
-"""공식 HDHomerun 의 채널 선택을 hdhomerun_ff 로 한 번 옮긴다.
+﻿# -*- coding: utf-8 -*-
+"""공식 HDHomerun 의 채널 선택을 hdhomerun 로 한 번 옮긴다.
 
-공식 플러그인의 채널 탭에서 '사용' 을 켜 둔 채널을 읽어, hdhomerun_ff 의
+공식 플러그인의 채널 탭에서 '사용' 을 켜 둔 채널을 읽어, hdhomerun 의
 같은 채널만 사용으로 켜고 나머지는 끈다. 채널 번호·이름·주소는 건드리지
 않는다(ff 의 guide_number 는 기기 번호라서 덮어쓰면 재생이 깨진다).
 
@@ -9,8 +9,8 @@
 ff 로 그대로 넘어온다.
 
 사용:
-    docker exec -it ff python3 /data/plugins/hdhomerun_ff/tools/import_official_channels.py
-    docker exec -it ff python3 /data/plugins/hdhomerun_ff/tools/import_official_channels.py --apply
+    docker exec -it ff python3 /data/plugins/hdhomerun/tools/import_official_channels.py
+    docker exec -it ff python3 /data/plugins/hdhomerun/tools/import_official_channels.py --apply
 
 옵션:
     --apply           실제로 DB 를 고친다 (기본은 미리보기)
@@ -28,9 +28,9 @@ import sys
 import time
 
 OFFICIAL_DB = os.environ.get('HDHOMERUN_DB', '/data/db/hdhomerun.db')
-FF_DB = os.environ.get('HDHOMERUN_FF_DB', '/data/db/hdhomerun_ff.db')
+FF_DB = os.environ.get('hdhomerun_DB', '/data/db/hdhomerun.db')
 OFFICIAL_TABLE = 'hdhomerun_channel'
-FF_TABLE = 'hdhomerun_ff_channel'
+FF_TABLE = 'hdhomerun_channel'
 
 
 def norm(value):
@@ -105,7 +105,7 @@ def read_ff(path, device_id):
     try:
         columns = table_columns(connection, FF_TABLE)
         if not columns:
-            raise SystemExit(f'[안내] {path} 에 {FF_TABLE} 표가 없습니다. hdhomerun_ff 를 먼저 실행하세요.')
+            raise SystemExit(f'[안내] {path} 에 {FF_TABLE} 표가 없습니다. hdhomerun 를 먼저 실행하세요.')
         wanted = ['channel_id', 'device_id', 'guide_number', 'name', 'name_override', 'epg_channel_name',
                   'group_name', 'manual_group_name', 'enabled', 'selected', 'source_url', 'raw_data']
         selected = [column for column in wanted if column in columns]
@@ -212,7 +212,7 @@ def main(argv=None):
     if not used:
         print('\n[안내] 공식 플러그인에서 사용으로 선택한 채널이 없습니다.')
     if not ff_rows:
-        print('\n[안내] hdhomerun_ff 에 채널이 없습니다. 장비 / 채널에서 lineup 을 먼저 가져오세요.')
+        print('\n[안내] hdhomerun 에 채널이 없습니다. 장비 / 채널에서 lineup 을 먼저 가져오세요.')
         return 1
 
     exact, fuzzy, missing = match_channels(used, ff_rows)

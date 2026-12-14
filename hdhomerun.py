@@ -1,4 +1,4 @@
-"""Small, safe client for the local HDHomeRun HTTP API.
+﻿"""Small, safe client for the local HDHomeRun HTTP API.
 
 The FF plugin uses this module only to *read* a device's discovery and
 lineup data.  It deliberately has no API for changing a device channel map,
@@ -21,7 +21,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
 DEFAULT_TIMEOUT_SECONDS = 5.0
-USER_AGENT = "hdhomerun_ff/0.1"
+USER_AGENT = "hdhomerun/0.1"
 _SAFE_HOST_SUFFIXES = (".local", ".lan", ".home", ".internal")
 _SAFE_HOST_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$")
 _SAFE_ID_RE = re.compile(r"[^A-Za-z0-9._-]+")

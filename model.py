@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """Local, device-scoped channel storage for HDHomeRun FF.
 
 This deliberately does not reuse TVHeadend tables. A user's HDHomeRun endpoint
@@ -25,7 +25,7 @@ except ImportError:
 
 
 def default_db_path() -> str:
-    return os.environ.get('HDHOMERUN_FF_DB_PATH', '/data/db/hdhomerun_ff.db')
+    return os.environ.get('hdhomerun_DB_PATH', '/data/db/hdhomerun.db')
 
 
 def now_str() -> str:
@@ -51,7 +51,7 @@ class ChannelStore:
         with self._connection() as connection:
             connection.execute(
                 """
-                CREATE TABLE IF NOT EXISTS hdhomerun_ff_channel (
+                CREATE TABLE IF NOT EXISTS hdhomerun_channel (
                     channel_id TEXT PRIMARY KEY,
                     device_id TEXT NOT NULL,
                     guide_number TEXT DEFAULT '',
@@ -69,38 +69,38 @@ class ChannelStore:
                 )
                 """
             )
-            columns = {row['name'] for row in connection.execute('PRAGMA table_info(hdhomerun_ff_channel)')}
+            columns = {row['name'] for row in connection.execute('PRAGMA table_info(hdhomerun_channel)')}
             if 'selected' not in columns:
-                connection.execute('ALTER TABLE hdhomerun_ff_channel ADD COLUMN selected INTEGER DEFAULT NULL')
+                connection.execute('ALTER TABLE hdhomerun_channel ADD COLUMN selected INTEGER DEFAULT NULL')
             if 'logo_override' not in columns:
-                connection.execute("ALTER TABLE hdhomerun_ff_channel ADD COLUMN logo_override TEXT NOT NULL DEFAULT ''")
+                connection.execute("ALTER TABLE hdhomerun_channel ADD COLUMN logo_override TEXT NOT NULL DEFAULT ''")
             if 'manual_group_name' not in columns:
-                connection.execute("ALTER TABLE hdhomerun_ff_channel ADD COLUMN manual_group_name TEXT NOT NULL DEFAULT ''")
+                connection.execute("ALTER TABLE hdhomerun_channel ADD COLUMN manual_group_name TEXT NOT NULL DEFAULT ''")
             if 'output_profile' not in columns:
-                connection.execute("ALTER TABLE hdhomerun_ff_channel ADD COLUMN output_profile TEXT NOT NULL DEFAULT ''")
+                connection.execute("ALTER TABLE hdhomerun_channel ADD COLUMN output_profile TEXT NOT NULL DEFAULT ''")
             if 'name_override' not in columns:
-                connection.execute("ALTER TABLE hdhomerun_ff_channel ADD COLUMN name_override TEXT NOT NULL DEFAULT ''")
+                connection.execute("ALTER TABLE hdhomerun_channel ADD COLUMN name_override TEXT NOT NULL DEFAULT ''")
             for column in ('epg_channel_id', 'epg_channel_name'):
                 if column not in columns:
-                    connection.execute(f"ALTER TABLE hdhomerun_ff_channel ADD COLUMN {column} TEXT NOT NULL DEFAULT ''")
-            connection.execute('''CREATE TABLE IF NOT EXISTS hdhomerun_ff_device (
+                    connection.execute(f"ALTER TABLE hdhomerun_channel ADD COLUMN {column} TEXT NOT NULL DEFAULT ''")
+            connection.execute('''CREATE TABLE IF NOT EXISTS hdhomerun_device (
                 device_id TEXT PRIMARY KEY, profile TEXT NOT NULL DEFAULT '{}'
             )''')
-            connection.execute('''CREATE TABLE IF NOT EXISTS hdhomerun_ff_group_rules (
+            connection.execute('''CREATE TABLE IF NOT EXISTS hdhomerun_group_rules (
                 id INTEGER PRIMARY KEY CHECK (id = 1), rules TEXT NOT NULL,
                 updated_time TEXT NOT NULL
             )''')
-            connection.execute('''CREATE TABLE IF NOT EXISTS hdhomerun_ff_group_profile (
+            connection.execute('''CREATE TABLE IF NOT EXISTS hdhomerun_group_profile (
                 group_name TEXT PRIMARY KEY, output_profile TEXT NOT NULL
             )''')
-            connection.execute('''CREATE TABLE IF NOT EXISTS hdhomerun_ff_channel_block (
+            connection.execute('''CREATE TABLE IF NOT EXISTS hdhomerun_channel_block (
                 channel_id TEXT PRIMARY KEY, device_id TEXT NOT NULL,
                 name TEXT NOT NULL DEFAULT '', created_time TEXT NOT NULL
             )''')
             connection.execute(
                 """
-                CREATE INDEX IF NOT EXISTS idx_hdhomerun_ff_channel_device
-                ON hdhomerun_ff_channel(device_id, enabled, guide_number)
+                CREATE INDEX IF NOT EXISTS idx_hdhomerun_channel_device
+                ON hdhomerun_channel(device_id, enabled, guide_number)
                 """
             )
 
@@ -173,7 +173,7 @@ class ChannelStore:
         # until they clear the deletion history from the channel tab.
         with self._connection() as connection:
             blocked = {item['channel_id'] for item in connection.execute(
-                'SELECT channel_id FROM hdhomerun_ff_channel_block WHERE device_id = ?', (device_id,))}
+                'SELECT channel_id FROM hdhomerun_channel_block WHERE device_id = ?', (device_id,))}
         if blocked:
             rows = [row for row in rows if row['channel_id'] not in blocked]
 
@@ -182,7 +182,7 @@ class ChannelStore:
         with self._connection() as connection:
             existing = {}
             for current in connection.execute(
-                'SELECT channel_id, enabled, raw_data FROM hdhomerun_ff_channel WHERE device_id = ?',
+                'SELECT channel_id, enabled, raw_data FROM hdhomerun_channel WHERE device_id = ?',
                 (device_id,),
             ):
                 if source_scope is None or self._row_source(current['raw_data']) == source_scope:
@@ -194,7 +194,7 @@ class ChannelStore:
                     row['enabled'] = existing.get(row['channel_id'], row['enabled'])
                 connection.execute(
                     """
-                    INSERT INTO hdhomerun_ff_channel (
+                    INSERT INTO hdhomerun_channel (
                         channel_id, device_id, guide_number, name, source_url,
                         logo_url, video_codec, audio_codec, group_name, enabled,
                         raw_data, created_time, updated_time
@@ -206,9 +206,9 @@ class ChannelStore:
                         logo_url=excluded.logo_url,
                         video_codec=excluded.video_codec,
                         audio_codec=excluded.audio_codec,
-                        group_name=CASE WHEN TRIM(hdhomerun_ff_channel.group_name) NOT IN
+                        group_name=CASE WHEN TRIM(hdhomerun_channel.group_name) NOT IN
                             ('', 'HDHomeRun', 'Preset scan (discovery only)', '그룹 없음')
-                            THEN hdhomerun_ff_channel.group_name ELSE excluded.group_name END,
+                            THEN hdhomerun_channel.group_name ELSE excluded.group_name END,
                         enabled=excluded.enabled,
                         raw_data=excluded.raw_data,
                         updated_time=excluded.updated_time
@@ -223,7 +223,7 @@ class ChannelStore:
             if stale_ids:
                 placeholders = ','.join('?' for _ in stale_ids)
                 connection.execute(
-                    f'DELETE FROM hdhomerun_ff_channel WHERE device_id = ? AND channel_id IN ({placeholders})',
+                    f'DELETE FROM hdhomerun_channel WHERE device_id = ? AND channel_id IN ({placeholders})',
                     (device_id, *sorted(stale_ids)),
                 )
         return len(rows)
@@ -241,7 +241,7 @@ class ChannelStore:
     def device_profile(self, device_id: str) -> dict[str, Any]:
         self.init_db()
         with self._connection() as connection:
-            row = connection.execute('SELECT profile FROM hdhomerun_ff_device WHERE device_id = ?',
+            row = connection.execute('SELECT profile FROM hdhomerun_device WHERE device_id = ?',
                                      (device_id,)).fetchone()
         return json.loads(row['profile']) if row else {}
 
@@ -249,11 +249,11 @@ class ChannelStore:
         self.init_db()
         with self._connection() as connection:
             connection.execute('BEGIN IMMEDIATE')
-            row = connection.execute('SELECT profile FROM hdhomerun_ff_device WHERE device_id = ?',
+            row = connection.execute('SELECT profile FROM hdhomerun_device WHERE device_id = ?',
                                      (device_id,)).fetchone()
             profile = json.loads(row['profile']) if row else {}
             profile.update(updates)
-            connection.execute('''INSERT INTO hdhomerun_ff_device(device_id, profile) VALUES (?, ?)
+            connection.execute('''INSERT INTO hdhomerun_device(device_id, profile) VALUES (?, ?)
                 ON CONFLICT(device_id) DO UPDATE SET profile=excluded.profile''',
                 (device_id, json.dumps(profile, ensure_ascii=False)))
 
@@ -306,7 +306,7 @@ class ChannelStore:
                 f'''SELECT channel_id, device_id, guide_number, name, source_url, logo_url,
                            video_codec, audio_codec, group_name, manual_group_name, output_profile, enabled, selected, logo_override, name_override, epg_channel_id, epg_channel_name, raw_data,
                            created_time, updated_time
-                    FROM hdhomerun_ff_channel {where}
+                    FROM hdhomerun_channel {where}
                     ORDER BY CAST(guide_number AS REAL), guide_number, name, channel_id'''
             ).fetchall()
         rules = self.group_rules()['rules']
@@ -339,7 +339,7 @@ class ChannelStore:
         """Read the last successful snapshot; menu and playback never use HTTP."""
         self.init_db()
         with self._connection() as connection:
-            row = connection.execute('SELECT rules, updated_time FROM hdhomerun_ff_group_rules WHERE id = 1').fetchone()
+            row = connection.execute('SELECT rules, updated_time FROM hdhomerun_group_rules WHERE id = 1').fetchone()
         if row:
             return {'rules': json.loads(row['rules']), 'updated_time': row['updated_time']}
         return {'rules': {}, 'updated_time': ''}
@@ -349,7 +349,7 @@ class ChannelStore:
             raise ValueError('빈 그룹 기준표로 기존 분류를 교체할 수 없습니다.')
         self.init_db()
         with self._connection() as connection:
-            connection.execute('''INSERT INTO hdhomerun_ff_group_rules (id, rules, updated_time)
+            connection.execute('''INSERT INTO hdhomerun_group_rules (id, rules, updated_time)
                 VALUES (1, ?, ?) ON CONFLICT(id) DO UPDATE SET rules=excluded.rules, updated_time=excluded.updated_time''',
                 (json.dumps(rules, ensure_ascii=False), now_str()))
 
@@ -360,7 +360,7 @@ class ChannelStore:
             raise ValueError('아이콘은 http 또는 https 주소를 입력하세요. 비워서 저장하면 자동 아이콘으로 돌아갑니다.')
         self.init_db()
         with self._connection() as connection:
-            changed = connection.execute('UPDATE hdhomerun_ff_channel SET logo_override = ?, updated_time = ? WHERE channel_id = ?',
+            changed = connection.execute('UPDATE hdhomerun_channel SET logo_override = ?, updated_time = ? WHERE channel_id = ?',
                                          (url, now_str(), str(channel_id or '').strip())).rowcount
         return changed == 1
 
@@ -371,7 +371,7 @@ class ChannelStore:
             raise ValueError('채널명은 줄바꿈 없이 256자 이내로 입력하세요. 비우면 연결된 EPG명 또는 방송명을 사용합니다.')
         self.init_db()
         with self._connection() as connection:
-            changed = connection.execute('UPDATE hdhomerun_ff_channel SET name_override=?,updated_time=? WHERE channel_id=?',
+            changed = connection.execute('UPDATE hdhomerun_channel SET name_override=?,updated_time=? WHERE channel_id=?',
                                          (value, now_str(), str(channel_id or '').strip())).rowcount
         return changed == 1
 
@@ -383,7 +383,7 @@ class ChannelStore:
             raise ValueError('EPG 채널 ID와 이름이 함께 필요합니다.')
         self.init_db()
         with self._connection() as connection:
-            changed = connection.execute('''UPDATE hdhomerun_ff_channel SET epg_channel_id=?,epg_channel_name=?,
+            changed = connection.execute('''UPDATE hdhomerun_channel SET epg_channel_id=?,epg_channel_name=?,
                 name_override=CASE WHEN ? THEN '' ELSE name_override END,updated_time=? WHERE channel_id=?''',
                 (epg_id, epg_name, int(apply_name), now_str(), str(channel_id or '').strip())).rowcount
         return changed == 1
@@ -394,7 +394,7 @@ class ChannelStore:
         count = 0
         with self._connection() as connection:
             for channel_id, entry in matches.items():
-                count += connection.execute('''UPDATE hdhomerun_ff_channel SET epg_channel_id=?,epg_channel_name=?,updated_time=?
+                count += connection.execute('''UPDATE hdhomerun_channel SET epg_channel_id=?,epg_channel_name=?,updated_time=?
                     WHERE channel_id=? AND epg_channel_id='' ''',
                     (entry['id'], entry['name'], now_str(), channel_id)).rowcount
         return count
@@ -406,7 +406,7 @@ class ChannelStore:
             raise ValueError('먼저 사용할 장비를 확인하세요.')
         self.init_db()
         with self._connection() as connection:
-            return connection.execute('''UPDATE hdhomerun_ff_channel
+            return connection.execute('''UPDATE hdhomerun_channel
                 SET epg_channel_id='', epg_channel_name='', updated_time=?
                 WHERE device_id=? AND (COALESCE(epg_channel_id, '') != '' OR COALESCE(epg_channel_name, '') != '')''',
                 (now_str(), device_id)).rowcount
@@ -475,7 +475,7 @@ class ChannelStore:
             connection.execute('BEGIN IMMEDIATE')
             for channel_id, values in updates.items():
                 connection.execute(
-                    '''UPDATE hdhomerun_ff_channel
+                    '''UPDATE hdhomerun_channel
                        SET guide_number=?, name_override=?, manual_group_name=?,
                            epg_channel_id=?, epg_channel_name=?, selected=?,
                            enabled=CASE WHEN TRIM(source_url) != '' THEN ? ELSE 0 END,
@@ -501,13 +501,13 @@ class ChannelStore:
         with self._connection() as connection:
             connection.execute('BEGIN IMMEDIATE')
             connection.executemany(
-                '''INSERT INTO hdhomerun_ff_channel_block (channel_id, device_id, name, created_time)
+                '''INSERT INTO hdhomerun_channel_block (channel_id, device_id, name, created_time)
                    VALUES (?, ?, ?, ?)
                    ON CONFLICT(channel_id) DO UPDATE SET device_id=excluded.device_id, name=excluded.name''',
                 [(c['channel_id'], device_id, c['name'], timestamp) for c in channels],
             )
             connection.executemany(
-                'DELETE FROM hdhomerun_ff_channel WHERE channel_id=? AND device_id=?',
+                'DELETE FROM hdhomerun_channel WHERE channel_id=? AND device_id=?',
                 [(c['channel_id'], device_id) for c in channels],
             )
         return len(channels)
@@ -516,7 +516,7 @@ class ChannelStore:
         self.init_db()
         with self._connection() as connection:
             return connection.execute(
-                'SELECT COUNT(*) FROM hdhomerun_ff_channel_block WHERE device_id=?',
+                'SELECT COUNT(*) FROM hdhomerun_channel_block WHERE device_id=?',
                 (str(device_id or '').strip(),),
             ).fetchone()[0]
 
@@ -525,7 +525,7 @@ class ChannelStore:
         self.init_db()
         with self._connection() as connection:
             return connection.execute(
-                'DELETE FROM hdhomerun_ff_channel_block WHERE device_id=?',
+                'DELETE FROM hdhomerun_channel_block WHERE device_id=?',
                 (str(device_id or '').strip(),),
             ).rowcount
 
@@ -537,17 +537,17 @@ class ChannelStore:
         self.init_db()
         with self._connection() as connection:
             row = connection.execute(
-                'SELECT device_id, name FROM hdhomerun_ff_channel WHERE channel_id=?', (channel_id,)
+                'SELECT device_id, name FROM hdhomerun_channel WHERE channel_id=?', (channel_id,)
             ).fetchone()
             if row is None:
                 return False
             connection.execute(
-                '''INSERT INTO hdhomerun_ff_channel_block (channel_id, device_id, name, created_time)
+                '''INSERT INTO hdhomerun_channel_block (channel_id, device_id, name, created_time)
                    VALUES (?, ?, ?, ?)
                    ON CONFLICT(channel_id) DO UPDATE SET device_id=excluded.device_id, name=excluded.name''',
                 (channel_id, row['device_id'], row['name'], now_str()),
             )
-            connection.execute('DELETE FROM hdhomerun_ff_channel WHERE channel_id=?', (channel_id,))
+            connection.execute('DELETE FROM hdhomerun_channel WHERE channel_id=?', (channel_id,))
         return True
 
     def delete_encrypted_channels(self, device_id: str) -> int:
@@ -559,14 +559,14 @@ class ChannelStore:
         with self._connection() as connection:
             connection.execute('BEGIN IMMEDIATE')
             ids = []
-            for row in connection.execute('SELECT channel_id,raw_data FROM hdhomerun_ff_channel WHERE device_id=?', (device_id,)):
+            for row in connection.execute('SELECT channel_id,raw_data FROM hdhomerun_channel WHERE device_id=?', (device_id,)):
                 try:
                     raw = json.loads(row['raw_data'] or '{}')
                 except (TypeError, ValueError):
                     continue
                 if isinstance(raw, dict) and is_encrypted({'raw_data': raw}):
                     ids.append((row['channel_id'],))
-            connection.executemany('DELETE FROM hdhomerun_ff_channel WHERE channel_id=?', ids)
+            connection.executemany('DELETE FROM hdhomerun_channel WHERE channel_id=?', ids)
         return len(ids)
 
     def set_group(self, channel_id: str, value: str) -> bool:
@@ -575,14 +575,14 @@ class ChannelStore:
             raise ValueError('그룹명은 줄바꿈 없이 100자 이내로 입력하세요.')
         self.init_db()
         with self._connection() as connection:
-            changed = connection.execute('UPDATE hdhomerun_ff_channel SET manual_group_name = ?, updated_time = ? WHERE channel_id = ?',
+            changed = connection.execute('UPDATE hdhomerun_channel SET manual_group_name = ?, updated_time = ? WHERE channel_id = ?',
                                          (value, now_str(), str(channel_id or '').strip())).rowcount
         return changed == 1
 
     def group_profiles(self) -> dict[str, str]:
         self.init_db()
         with self._connection() as connection:
-            return dict(connection.execute('SELECT group_name,output_profile FROM hdhomerun_ff_group_profile'))
+            return dict(connection.execute('SELECT group_name,output_profile FROM hdhomerun_group_profile'))
 
     def set_group_profile(self, group_name: str, profile: str) -> None:
         group_name = str(group_name or '').strip()
@@ -592,17 +592,17 @@ class ChannelStore:
         self.init_db()
         with self._connection() as connection:
             if profile:
-                connection.execute('''INSERT INTO hdhomerun_ff_group_profile (group_name,output_profile)
+                connection.execute('''INSERT INTO hdhomerun_group_profile (group_name,output_profile)
                     VALUES (?,?) ON CONFLICT(group_name) DO UPDATE SET output_profile=excluded.output_profile''',
                     (group_name, profile))
             else:
-                connection.execute('DELETE FROM hdhomerun_ff_group_profile WHERE group_name=?', (group_name,))
+                connection.execute('DELETE FROM hdhomerun_group_profile WHERE group_name=?', (group_name,))
 
     def set_channel_profile(self, channel_id: str, profile: str) -> bool:
         profile = validate_profile_override(profile)
         self.init_db()
         with self._connection() as connection:
-            changed = connection.execute('UPDATE hdhomerun_ff_channel SET output_profile=?,updated_time=? WHERE channel_id=?',
+            changed = connection.execute('UPDATE hdhomerun_channel SET output_profile=?,updated_time=? WHERE channel_id=?',
                                          (profile, now_str(), str(channel_id or '').strip())).rowcount
         return changed == 1
 
@@ -619,7 +619,7 @@ class ChannelStore:
         self.init_db()
         with self._connection() as connection:
             updated = connection.execute(
-                '''UPDATE hdhomerun_ff_channel
+                '''UPDATE hdhomerun_channel
                    SET selected = ?, enabled = CASE WHEN TRIM(source_url) != '' THEN ? ELSE 0 END,
                        updated_time = ? WHERE channel_id = ?''',
                 (int(bool(selected)), int(bool(selected)), now_str(), str(channel_id or '').strip()),
@@ -634,7 +634,7 @@ class ChannelStore:
         self.init_db()
         with self._connection() as connection:
             row = connection.execute(
-                'SELECT * FROM hdhomerun_ff_channel WHERE channel_id = ?',
+                'SELECT * FROM hdhomerun_channel WHERE channel_id = ?',
                 (channel_id,),
             ).fetchone()
         if row is None:
@@ -649,7 +649,7 @@ class ChannelStore:
         with self._connection() as connection:
             if enabled:
                 channel = connection.execute(
-                    'SELECT source_url FROM hdhomerun_ff_channel WHERE channel_id = ?',
+                    'SELECT source_url FROM hdhomerun_channel WHERE channel_id = ?',
                     (channel_id,),
                 ).fetchone()
                 if channel is not None and not str(channel['source_url'] or '').strip():
@@ -657,7 +657,7 @@ class ChannelStore:
                         '재생 주소가 없는 프리셋 발견 결과는 활성화할 수 없습니다.'
                     )
             updated = connection.execute(
-                'UPDATE hdhomerun_ff_channel SET enabled = ?, updated_time = ? WHERE channel_id = ?',
+                'UPDATE hdhomerun_channel SET enabled = ?, updated_time = ? WHERE channel_id = ?',
                 (1 if enabled else 0, now_str(), channel_id),
             ).rowcount
         return updated == 1
@@ -665,6 +665,6 @@ class ChannelStore:
     def summary(self) -> dict[str, int]:
         self.init_db()
         with self._connection() as connection:
-            total = connection.execute('SELECT COUNT(*) FROM hdhomerun_ff_channel').fetchone()[0]
-            enabled = connection.execute('SELECT COUNT(*) FROM hdhomerun_ff_channel WHERE enabled = 1').fetchone()[0]
+            total = connection.execute('SELECT COUNT(*) FROM hdhomerun_channel').fetchone()[0]
+            enabled = connection.execute('SELECT COUNT(*) FROM hdhomerun_channel WHERE enabled = 1').fetchone()[0]
         return {'total': int(total), 'enabled': int(enabled)}

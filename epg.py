@@ -1,4 +1,4 @@
-"""Bounded XMLTV cache and conservative name matching; no credentials in output."""
+﻿"""Bounded XMLTV cache and conservative name matching; no credentials in output."""
 from __future__ import annotations
 
 import gzip
@@ -208,7 +208,7 @@ class _Redirects(urllib.request.HTTPRedirectHandler):
 
 class EPGCache:
     def __init__(self, root=None):
-        self.root = Path(root or os.environ.get('HDHOMERUN_FF_EPG_DIR', '/data/hdhomerun_ff/epg'))
+        self.root = Path(root or os.environ.get('hdhomerun_EPG_DIR', '/data/hdhomerun/epg'))
 
     def snapshot(self, url):
         if not url:
@@ -234,7 +234,7 @@ class EPGCache:
         try:
             self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
             opener = opener or urllib.request.build_opener(_Redirects())
-            request = urllib.request.Request(url, headers={'User-Agent': 'hdhomerun_ff/xmltv', 'Accept-Encoding': 'identity'})
+            request = urllib.request.Request(url, headers={'User-Agent': 'hdhomerun/xmltv', 'Accept-Encoding': 'identity'})
             started, total = time.monotonic(), 0
             with tempfile.NamedTemporaryFile(dir=self.root, delete=False) as output:
                 downloaded = Path(output.name)

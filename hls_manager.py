@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """Safe, shared FFmpeg HLS streams for the HDHomeRun FF plugin.
 
 The manager deliberately has no Flask/FF-plugin dependency.  The caller owns
@@ -37,7 +37,7 @@ class HLSManager:
     caller supplied channel IDs never become filesystem paths.
     """
 
-    DEFAULT_CACHE_ROOT = "/data/tmp/hdhomerun_ff_hls"
+    DEFAULT_CACHE_ROOT = "/data/tmp/hdhomerun_hls"
     CACHE_ROOT = DEFAULT_CACHE_ROOT
 
     PROFILES = ("copy", "copy_video_aac", "mobile_cpu", "mobile_1080", "mobile_vaapi", "mobile_nvenc")
@@ -192,7 +192,7 @@ class HLSManager:
             "warning",
             "-nostdin",
             "-user_agent",
-            "hdhomerun_ff/hls-proxy",
+            "hdhomerun/hls-proxy",
             "-i",
             source,
             "-map",
