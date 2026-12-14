@@ -591,11 +591,13 @@ class ModuleBasic(PluginModuleBase):
                 formdata = str(arg1 or '')
                 raw_params = {}
                 for param in formdata.split('&'):
-                    if '=' not in param or '|' not in param.split('=')[0]:
+                    if '=' not in param:
                         continue
                     tmp, value = param.split('=', 1)
-                    value = _up.unquote(value)
                     tmp = _up.unquote(tmp)
+                    value = _up.unquote(value)
+                    if '|' not in tmp:
+                        continue
                     key, ch_id = tmp.split('|', 1)
                     raw_params.setdefault(ch_id, {})[key] = value
                 epg_snap = EPGCache().snapshot((P.ModelSetting.get('basic_epg_url') or '').strip()) or {}

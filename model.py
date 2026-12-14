@@ -433,8 +433,10 @@ class ChannelStore:
                 raise ValueError('현재 장비의 채널이 아닙니다. 화면을 새로고침하세요.')
             channel = current[channel_id]
             number = str(row.get('number') or '').strip()
-            if not number or len(number) > 32 or any(c in number for c in '\r\n\x00'):
+            if len(number) > 32 or any(c in number for c in '\r\n\x00'):
                 raise ValueError(f'[{channel["name"]}] 채널 번호를 32자 이내로 입력하세요.')
+            if not number:
+                number = channel.get('guide_number') or '0'
             name = str(row.get('name') or '').strip()
             if len(name) > 256 or any(ord(c) < 32 or ord(c) == 127 for c in name):
                 raise ValueError(f'[{channel["name"]}] 채널명은 줄바꿈 없이 256자 이내로 입력하세요.')
