@@ -1129,8 +1129,13 @@ class ModuleBasic(PluginModuleBase):
                     mapped_ids = {channel.get('epg_channel_id') for channel in _playlist_channels()}
                     channel_ids = {entry['id'] for entry in data['channels'] if entry['id'] in mapped_ids}
                     source = cache.file_path(data).open('rb') if channel_ids else None
+                    headers = {'Content-Disposition': (
+                        'attachment; filename=hdhomerun-shyni-epg.xml'
+                        if sub == _SHYNI_EPG_ENDPOINT
+                        else 'inline; filename=hdhomerun-epg.xml'
+                    )}
                     response = Response(filtered_xmltv(source, channel_ids), mimetype='application/xml',
-                                        headers={'Content-Disposition': 'attachment; filename=hdhomerun-shyni-epg.xml'})
+                                        headers=headers)
                     if source is not None:
                         response.call_on_close(source.close)
                 else:
